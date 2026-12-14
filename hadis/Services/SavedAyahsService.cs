@@ -11,13 +11,14 @@ namespace hadis.Services
         private static readonly string FileName = Path.Combine(FileSystem.AppDataDirectory, "saved_ayahs.json");
         private static readonly SemaphoreSlim _lock = new(1, 1);
         private static List<SavedAyah>? _savedAyahs;
+        private static bool _writesBlocked;
 
         public static async Task<List<SavedAyah>> GetSavedAyahsAsync()
         {
             await _lock.WaitAsync();
             try
             {
-                return await GetSavedAyahsInternalAsync();
+                return (await GetSavedAyahsInternalAsync()).ToList();
             }
             finally
             {
@@ -30,23 +31,37 @@ namespace hadis.Services
             if (_savedAyahs != null)
                 return _savedAyahs;
 
-            if (!File.Exists(FileName))
-            {
-                _savedAyahs = new List<SavedAyah>();
-                return _savedAyahs;
-            }
-
             try
             {
                 var json = await File.ReadAllTextAsync(FileName);
-                _savedAyahs = JsonSerializer.Deserialize<List<SavedAyah>>(json) ?? new List<SavedAyah>();
-            }
-            catch
-            {
-                _savedAyahs = new List<SavedAyah>();
-            }
+                var ayahs = JsonSerializer.Deserialize<List<SavedAyah>>(json);
+                if (ayahs == null || ayahs.Any(ayah => ayah == null))
+                    throw new JsonException("Expected a list of saved ayahs.");
 
-            return _savedAyahs;
+                _writesBlocked = false;
+                return _savedAyahs = ayahs;
+            }
+            catch (FileNotFoundException) when (!_writesBlocked)
+            {
+                return _savedAyahs = new List<SavedAyah>();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Saved ayah load failed: {ex.Message}");
+                _writesBlocked = true;
+                try
+                {
+                    var backupPath = $"{FileName}.corrupt-{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}-{Guid.NewGuid():N}";
+                    File.Copy(FileName, backupPath);
+                    _writesBlocked = false;
+                    return _savedAyahs = new List<SavedAyah>();
+                }
+                catch (Exception backupError) when (backupError is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Saved ayah backup failed: {backupError.Message}");
+                    return new List<SavedAyah>();
+                }
+            }
         }
 
         public static async Task SaveAyahAsync(SavedAyah ayah)
@@ -54,14 +69,13 @@ namespace hadis.Services
             await _lock.WaitAsync();
             try
             {
-                await GetSavedAyahsInternalAsync();
-
-                // Check if already saved (same sure and ayah number)
-                if (_savedAyahs!.Any(a => a.SureNo == ayah.SureNo && a.Number == ayah.Number))
+                var savedAyahs = await GetSavedAyahsInternalAsync();
+                if (_writesBlocked || savedAyahs.Any(a => a.SureNo == ayah.SureNo && a.Number == ayah.Number))
                     return;
 
-                _savedAyahs.Add(ayah);
-                await SaveToFileAsync();
+                var updatedAyahs = new List<SavedAyah>(savedAyahs) { ayah };
+                await SaveToFileAsync(updatedAyahs);
+                _savedAyahs = updatedAyahs;
             }
             finally
             {
@@ -74,14 +88,18 @@ namespace hadis.Services
             await _lock.WaitAsync();
             try
             {
-                await GetSavedAyahsInternalAsync();
-                
-                var item = _savedAyahs!.FirstOrDefault(a => a.SureNo == ayah.SureNo && a.Number == ayah.Number);
-                if (item != null)
-                {
-                    _savedAyahs.Remove(item);
-                    await SaveToFileAsync();
-                }
+                var savedAyahs = await GetSavedAyahsInternalAsync();
+                if (_writesBlocked)
+                    return;
+
+                var index = savedAyahs.FindIndex(a => a.SureNo == ayah.SureNo && a.Number == ayah.Number);
+                if (index < 0)
+                    return;
+
+                var updatedAyahs = new List<SavedAyah>(savedAyahs);
+                updatedAyahs.RemoveAt(index);
+                await SaveToFileAsync(updatedAyahs);
+                _savedAyahs = updatedAyahs;
             }
             finally
             {
@@ -89,10 +107,27 @@ namespace hadis.Services
             }
         }
 
-        private static async Task SaveToFileAsync()
+        private static async Task SaveToFileAsync(List<SavedAyah> ayahs)
         {
-            var json = JsonSerializer.Serialize(_savedAyahs);
-            await File.WriteAllTextAsync(FileName, json);
+            var tempPath = $"{FileName}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                await File.WriteAllTextAsync(tempPath, JsonSerializer.Serialize(ayahs));
+                File.Move(tempPath, FileName, overwrite: true);
+            }
+            catch
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Saved ayah temporary file cleanup failed: {ex.Message}");
+                }
+
+                throw;
+            }
         }
     }
 }
