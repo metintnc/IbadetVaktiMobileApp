@@ -6,13 +6,15 @@ namespace hadis.Services
 {
     public class NotificationService : IAppNotificationService
     {
-        private const int ID_IMSAK = 1001;
-        private const int ID_GUNES = 1002;
-        private const int ID_OGLE = 1003;
-        private const int ID_IKINDI = 1004;
-        private const int ID_AKSAM = 1005;
-        private const int ID_YATSI = 1006;
+        private const int ImsakIndex = 1;
+        private const int GunesIndex = 2;
+        private const int OgleIndex = 3;
+        private const int IkindiIndex = 4;
+        private const int AksamIndex = 5;
+        private const int YatsiIndex = 6;
         private const int ID_PERSISTENT = 9999;
+        private const int ScheduleWindowDays = 7;
+        private const string DateBasedIdsMigratedKey = "DateBasedPrayerNotificationIdsMigrated";
 
         private static Dictionary<string, DateTime>? _cachedPrayerTimes;
         private readonly PrayerTimesService _prayerTimesService;
@@ -57,23 +59,19 @@ namespace hadis.Services
                 return;
             }
 
-            try
+            if (!await EnsureNotificationPermissionAsync(requestPermission: true))
+                return;
+
+            CancelStalePrayerNotifications(DateTime.Today, ScheduleWindowDays);
+            await ScheduleDayNotificationsAsync(prayerTimes, dayOffset);
+        }
+
+        private async Task ScheduleDayNotificationsAsync(Dictionary<string, DateTime> prayerTimes, int dayOffset)
+        {
+            if (!Preferences.Default.Get("NotificationsEnabled", true))
             {
-#if ANDROID || IOS
-                // Ensure permissions
-                if (await LocalNotificationCenter.Current.AreNotificationsEnabled() == false)
-                {
-                    System.Diagnostics.Debug.WriteLine("⚠️ Bildirim izni yok, izin isteniyor...");
-                    await Microsoft.Maui.ApplicationModel.MainThread.InvokeOnMainThreadAsync(async () =>
-                    {
-                        await LocalNotificationCenter.Current.RequestNotificationPermission();
-                    });
-                }
-#endif
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"⚠️ Notification Permission Hatası: {ex.Message}");
+                CancelAllNotifications();
+                return;
             }
 
             int scheduledCount = 0;
@@ -87,15 +85,17 @@ namespace hadis.Services
                 
                 System.Diagnostics.Debug.WriteLine($"🕌 {key} vakti: {time:HH:mm}");
                 
-                int baseNotifId = GetNotificationId(key);
-                int notificationId = baseNotifId + (dayOffset * 100);
-                if (baseNotifId == 0)
+                int prayerIndex = GetPrayerIndex(key);
+                if (prayerIndex == 0)
                 {
                     System.Diagnostics.Debug.WriteLine($"⚠️ {key} için ID bulunamadı, atlanıyor");
                     continue;
                 }
 
-                string canonicalKey = GetCanonicalKey(baseNotifId);
+                if (time == DateTime.MinValue) continue;
+
+                int notificationId = GetNotificationId(time.Date, prayerIndex);
+                string canonicalKey = GetCanonicalKey(prayerIndex);
                 string prefKey = $"Notification_{canonicalKey}";
                 string offsetKey = $"NotificationOffset_{canonicalKey}";
 
@@ -116,13 +116,14 @@ namespace hadis.Services
 
                 if (notifyTime < DateTime.Now)
                 {
+                    LocalNotificationCenter.Current.Cancel(notificationId);
                     System.Diagnostics.Debug.WriteLine($"   ⭐ Zaman geçmiş, atlanıyor (Şimdi: {DateTime.Now:HH:mm:ss})");
                     skippedCount++;
                     continue; 
                 }
 
                 string description;
-                string displayName = GetTurkishDisplayName(key);
+                string displayName = GetTurkishDisplayName(prayerIndex);
                 if (offsetMinutes > 0)
                 {
                     description = $"{displayName} vaktine {offsetMinutes} dakika kaldı.";
@@ -133,10 +134,9 @@ namespace hadis.Services
                 }
                 else
                 {
-                    int baseId = GetNotificationId(key);
-                    if (baseId == ID_IMSAK)
+                    if (prayerIndex == ImsakIndex)
                         description = "İmsak Vakti!";
-                    else if (baseId == ID_GUNES)
+                    else if (prayerIndex == GunesIndex)
                         description = "Güneş Doğdu!";
                     else
                         description = $"{displayName} Ezanı!";
@@ -211,10 +211,15 @@ namespace hadis.Services
                 CancelAllNotifications();
                 return;
             }
-            await ScheduleMultiDayNotificationsAsync(7);
+            await ScheduleMultiDayNotificationsAsync(ScheduleWindowDays);
         }
 
-        public async Task ScheduleMultiDayNotificationsAsync(int days = 3)
+        public Task ScheduleMultiDayNotificationsAsync(int days = 3)
+        {
+            return ScheduleMultiDayNotificationsAsync(days, requestPermission: true);
+        }
+
+        internal async Task ScheduleMultiDayNotificationsAsync(int days, bool requestPermission)
         {
             System.Diagnostics.Debug.WriteLine($"📢 ScheduleMultiDayNotificationsAsync çağrıldı ({days} gün)");
 
@@ -226,6 +231,12 @@ namespace hadis.Services
 
             try
             {
+                if (!await EnsureNotificationPermissionAsync(requestPermission))
+                    return;
+
+                DateTime today = DateTime.Today;
+                CancelStalePrayerNotifications(today, days);
+
                 // Konum bilgilerini Preferences'tan al
                 string sehir = Preferences.Default.Get("ManuelSehir", "");
                 string ilce = Preferences.Default.Get("ManuelIlce", "");
@@ -240,7 +251,7 @@ namespace hadis.Services
 
                 for (int dayOffset = 0; dayOffset < days; dayOffset++)
                 {
-                    DateTime targetDate = DateTime.Now.Date.AddDays(dayOffset);
+                    DateTime targetDate = today.AddDays(dayOffset);
                     try
                     {
                         string manuelUlke = Preferences.Default.Get("ManuelUlke", "Türkiye");
@@ -250,7 +261,8 @@ namespace hadis.Services
 
                         if (vakitler != null)
                         {
-                            await ScheduleNotificationsAsync(vakitler, dayOffset);
+                            _cachedPrayerTimes = vakitler;
+                            await ScheduleDayNotificationsAsync(vakitler, dayOffset);
                             System.Diagnostics.Debug.WriteLine($"✅ {targetDate:yyyy-MM-dd} bildirimleri zamanlandı (offset={dayOffset})");
                         }
                         else
@@ -268,6 +280,68 @@ namespace hadis.Services
             {
                 System.Diagnostics.Debug.WriteLine($"❌ ScheduleMultiDayNotificationsAsync hatası: {ex.Message}");
             }
+        }
+
+        private static async Task<bool> EnsureNotificationPermissionAsync(bool requestPermission)
+        {
+#if ANDROID || IOS
+            try
+            {
+                var notifications = LocalNotificationCenter.Current;
+                if (await notifications.AreNotificationsEnabled())
+                    return true;
+
+                if (!requestPermission)
+                    return false;
+
+                await Microsoft.Maui.ApplicationModel.MainThread.InvokeOnMainThreadAsync(async () =>
+                {
+                    await notifications.RequestNotificationPermission();
+                });
+
+                return await notifications.AreNotificationsEnabled();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"⚠️ Notification Permission Hatası: {ex.Message}");
+                return false;
+            }
+#else
+            return await Task.FromResult(true);
+#endif
+        }
+
+        private static void CancelStalePrayerNotifications(DateTime today, int days)
+        {
+            var notifications = LocalNotificationCenter.Current;
+            var ids = new List<int>();
+
+            bool migrateLegacyIds = !Preferences.Default.Get(DateBasedIdsMigratedKey, false);
+            if (migrateLegacyIds)
+            {
+                // Previous releases used 1000 + prayer index + 100 * day offset.
+                for (int offset = 0; offset < ScheduleWindowDays; offset++)
+                {
+                    for (int prayerIndex = ImsakIndex; prayerIndex <= YatsiIndex; prayerIndex++)
+                        ids.Add(1000 + prayerIndex + 100 * offset);
+                }
+            }
+
+            int futureDays = Math.Max(ScheduleWindowDays, days);
+            for (int prayerIndex = ImsakIndex; prayerIndex <= YatsiIndex; prayerIndex++)
+            {
+                if (Preferences.Default.Get($"Notification_{GetCanonicalKey(prayerIndex)}", true))
+                    continue;
+
+                for (int offset = -ScheduleWindowDays; offset < futureDays; offset++)
+                    ids.Add(GetNotificationId(today.AddDays(offset), prayerIndex));
+            }
+
+            if (ids.Count > 0)
+                notifications.Cancel(ids.ToArray());
+
+            if (migrateLegacyIds)
+                Preferences.Default.Set(DateBasedIdsMigratedKey, true);
         }
 
         public async Task ShowPersistentNotificationAsync(string title, string message)
@@ -369,41 +443,58 @@ namespace hadis.Services
 #endif
         }
 
-        private int GetNotificationId(string prayerName)
+        private static int GetNotificationId(DateTime date, int prayerIndex)
         {
-            var lower = prayerName.ToLower();
-            if (lower.Contains("imsak") || lower.Contains("İmsak")) return ID_IMSAK;
-            if (lower.Contains("gunes") || lower.Contains("güneş")) return ID_GUNES;
-            if (lower.Contains("ogle") || lower.Contains("öğle")) return ID_OGLE;
-            if (lower.Contains("ikindi") || lower.Contains("İkindi")) return ID_IKINDI;
-            if (lower.Contains("aksam") || lower.Contains("akşam")) return ID_AKSAM;
-            if (lower.Contains("yatsi") || lower.Contains("yatsı")) return ID_YATSI;
-            
+            int dateCode = date.Year * 10000 + date.Month * 100 + date.Day;
+            return dateCode * 10 + prayerIndex;
+        }
+
+        private static int GetPrayerIndex(string prayerName)
+        {
+            var normalized = prayerName.Normalize()
+                .Replace('İ', 'I')
+                .ToLowerInvariant()
+                .Replace('ı', 'i')
+                .Replace('ş', 's')
+                .Replace('ğ', 'g')
+                .Replace('ü', 'u')
+                .Replace('ö', 'o')
+                .Replace('ç', 'c');
+
+            if (normalized.Contains("imsak")) return ImsakIndex;
+            if (normalized.Contains("gunes")) return GunesIndex;
+            if (normalized.Contains("ogle")) return OgleIndex;
+            if (normalized.Contains("ikindi")) return IkindiIndex;
+            if (normalized.Contains("aksam")) return AksamIndex;
+            if (normalized.Contains("yatsi")) return YatsiIndex;
+
             return 0;
         }
 
-        private string GetTurkishDisplayName(string key)
+        private static string GetTurkishDisplayName(int prayerIndex)
         {
-            var lower = key.ToLower(new System.Globalization.CultureInfo("tr-TR"));
-            if (lower.Contains("imsak") || lower.Contains("İmsak".ToLower(new System.Globalization.CultureInfo("tr-TR")))) return "İmsak";
-            if (lower.Contains("gunes") || lower.Contains("güneş")) return "Güneş";
-            if (lower.Contains("ogle") || lower.Contains("öğle")) return "Öğle";
-            if (lower.Contains("ikindi") || lower.Contains("İkindi".ToLower(new System.Globalization.CultureInfo("tr-TR")))) return "İkindi";
-            if (lower.Contains("aksam") || lower.Contains("akşam")) return "Akşam";
-            if (lower.Contains("yatsi") || lower.Contains("yatsı")) return "Yatsı";
-            return key;
+            return prayerIndex switch
+            {
+                ImsakIndex => "İmsak",
+                GunesIndex => "Güneş",
+                OgleIndex => "Öğle",
+                IkindiIndex => "İkindi",
+                AksamIndex => "Akşam",
+                YatsiIndex => "Yatsı",
+                _ => ""
+            };
         }
 
-        private string GetCanonicalKey(int notificationId)
+        private static string GetCanonicalKey(int prayerIndex)
         {
-            switch (notificationId)
+            switch (prayerIndex)
             {
-                case ID_IMSAK: return "Imsak";
-                case ID_GUNES: return "Gunes";
-                case ID_OGLE: return "Ogle";
-                case ID_IKINDI: return "Ikindi";
-                case ID_AKSAM: return "Aksam";
-                case ID_YATSI: return "Yatsi";
+                case ImsakIndex: return "Imsak";
+                case GunesIndex: return "Gunes";
+                case OgleIndex: return "Ogle";
+                case IkindiIndex: return "Ikindi";
+                case AksamIndex: return "Aksam";
+                case YatsiIndex: return "Yatsi";
                 default: return "";
             }
         }
