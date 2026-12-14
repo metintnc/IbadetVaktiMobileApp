@@ -6,7 +6,6 @@ namespace hadis.Platforms.Android.Services
     /// <summary>
     /// AlarmManager tarafından günde 1 kez tetiklenen BroadcastReceiver.
     /// Bildirimleri arka planda yeniden zamanlar.
-    /// WorkManager kullanmaz – crash riski yok.
     /// </summary>
     [BroadcastReceiver(Enabled = true, Exported = false)]
     public class NotificationAlarmReceiver : BroadcastReceiver
@@ -27,6 +26,9 @@ namespace hadis.Platforms.Android.Services
                 {
                     try
                     {
+                        if (!AndroidX.Core.App.NotificationManagerCompat.From(context).AreNotificationsEnabled())
+                            return;
+
                         // DI'dan servisleri al - MauiApplication.Current öncelikli (process ayağa kalktığında daima mevcuttur)
                         var services = MauiApplication.Current?.Services 
                                        ?? App.Current?.Handler?.MauiContext?.Services;
@@ -45,7 +47,7 @@ namespace hadis.Platforms.Android.Services
                             var typedNotificationService = notificationService as NotificationService;
                             if (typedNotificationService != null)
                             {
-                                await typedNotificationService.ScheduleMultiDayNotificationsAsync(7);
+                                await typedNotificationService.ScheduleMultiDayNotificationsAsync(7, requestPermission: false);
                                 System.Diagnostics.Debug.WriteLine("✅ Arka plan bildirim zamanlaması tamamlandı");
                             }
                         }
