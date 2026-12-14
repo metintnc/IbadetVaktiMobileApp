@@ -469,7 +469,9 @@ namespace hadis.Services
                         string json = await File.ReadAllTextAsync(file);
                         var vakitler = JsonSerializer.Deserialize<CachedDay>(json);
                         
-                        if (vakitler != null && (vakitler.IsDistrict ?? false) == useDistrict && MatchesDate(vakitler, date))
+                        // IsDistrict alanı olmayan eski sürüm önbellekleri de kabul edilir: aynı
+                        // şehir/ilçe dosyasıdır ve çevrimdışıyken eski vakit, hiç vakit olmamasından iyidir.
+                        if (vakitler != null && (vakitler.IsDistrict == null || vakitler.IsDistrict == useDistrict) && MatchesDate(vakitler, date))
                         {
                             System.Diagnostics.Debug.WriteLine($"✅ Offline cache'te tarih bulundu: {file}");
                             return ConvertToDateTimeDictionary(vakitler, date, vakitler.TimeZoneId);
