@@ -12,7 +12,7 @@ namespace hadis.Services
     public class UpdateInfoModel
     {
         [JsonPropertyName("latest_version")]
-        public string LatestVersion { get; set; } = "1.2.1";
+        public string LatestVersion { get; set; } = "1.2.3";
 
         [JsonPropertyName("minimum_required_version")]
         public string MinimumRequiredVersion { get; set; } = "1.2.1";
