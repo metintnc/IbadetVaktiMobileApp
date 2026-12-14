@@ -4,6 +4,44 @@ namespace hadis.Tests
 {
     public class PrayerTimeHelperTests
     {
+        [Theory]
+        [InlineData(3, 29, 1, 0)]  // Berlin'de yaz saati başlamadan önce
+        [InlineData(3, 29, 3, 1)]
+        [InlineData(10, 25, 3, 2)] // Kış saatine dönüş
+        [InlineData(12, 15, 12, 11)]
+        [InlineData(7, 15, 12, 10)]
+        public void BerlinTimesUseTheOffsetAtPrayerTime(int month, int day, int hour, int utcHour)
+        {
+            var cityTime = new DateTime(2026, month, day, hour, 30, 0, DateTimeKind.Local);
+            var expectedUtc = new DateTime(2026, month, day, utcHour, 30, 0, DateTimeKind.Utc);
+
+            var local = PrayerTimeHelper.ToDeviceLocalTime(cityTime, "Europe/Berlin");
+
+            Assert.Equal(DateTimeKind.Local, local.Kind);
+            Assert.Equal(expectedUtc.ToLocalTime(), local);
+            Assert.Equal(expectedUtc, local.ToUniversalTime());
+        }
+
+        [Fact]
+        public void ConversionPreservesTheInstantAcrossMidnight()
+        {
+            var local = PrayerTimeHelper.ToDeviceLocalTime(new DateTime(2026, 1, 1, 0, 15, 0), "Europe/Istanbul");
+            Assert.Equal(new DateTime(2025, 12, 31, 21, 15, 0, DateTimeKind.Utc), local.ToUniversalTime());
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("Unknown/City")]
+        [InlineData("Europe/Berlin")] // Bu gün Berlin'de 02:30 yok.
+        public void UnknownZoneOrSkippedHourKeepsWallTime(string? zone)
+        {
+            var time = new DateTime(2026, 3, 29, 2, 30, 0);
+            var result = PrayerTimeHelper.ToDeviceLocalTime(time, zone);
+            Assert.Equal(time, result);
+            Assert.Equal(DateTimeKind.Unspecified, result.Kind);
+        }
+
         // ================================================================
         // GetNextPrayer Tests
         // ================================================================

@@ -20,9 +20,26 @@ namespace hadis.Helpers
             ("Yatsi", "Yatsı Namazına", "Yatsı")
         };
 
-        /// <summary>
-        /// Sonraki namazı ve kalan süreyi bulur
-        /// </summary>
+        // Takvim günü seçilen şehre aittir. Cihazın saat dilimini yalnızca
+        // ilgili vakti UTC'ye çevirdikten sonra uygula.
+        internal static DateTime ToDeviceLocalTime(DateTime cityTime, string? timeZoneId)
+        {
+            var wallTime = DateTime.SpecifyKind(cityTime, DateTimeKind.Unspecified);
+            if (string.IsNullOrWhiteSpace(timeZoneId))
+                return wallTime;
+
+            try
+            {
+                var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+                return TimeZoneInfo.ConvertTimeToUtc(wallTime, zone).ToLocalTime();
+            }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
+            {
+                // Bilinmeyen bölge veya yaz saatine geçişte bulunmayan saat.
+                return wallTime;
+            }
+        }
+
         /// <summary>
         /// Sonraki namazı ve kalan süreyi bulur
         /// </summary>
@@ -43,19 +60,22 @@ namespace hadis.Helpers
 
         private static (string Key, string DisplayName, string ShortName, TimeSpan Remaining, int Index) GetNextPrayerDetails(Dictionary<string, DateTime> times)
         {
-            DateTime now = DateTime.Now;
+            // Cihazda saat ileri/geri alınsa bile gerçek kalan süreyi hesapla.
+            var now = DateTime.UtcNow;
+            TimeSpan RemainingUntil(string key) =>
+                times.TryGetValue(key, out var time) ? time.ToUniversalTime() - now : TimeSpan.Zero;
 
             for (int i = 0; i < PrayerOrder.Length; i++)
             {
                 var (key, displayName, shortName) = PrayerOrder[i];
-                if (times.ContainsKey(key) && times[key] > now)
-                {
-                    return (key, displayName, shortName, times[key] - now, i);
-                }
+                var remaining = RemainingUntil(key);
+                if (remaining > TimeSpan.Zero)
+                    return (key, displayName, shortName, remaining, i);
             }
 
-            if (times.TryGetValue(NextImsakKey, out var nextImsak) && nextImsak > now)
-                return ("Imsak", "İmsak Vaktine", "İmsak", nextImsak - now, 0);
+            var untilImsak = RemainingUntil(NextImsakKey);
+            if (untilImsak > TimeSpan.Zero)
+                return ("Imsak", "İmsak Vaktine", "İmsak", untilImsak, 0);
 
             return ("", "Vakit bilgisi bekleniyor", "", TimeSpan.Zero, -1);
         }
