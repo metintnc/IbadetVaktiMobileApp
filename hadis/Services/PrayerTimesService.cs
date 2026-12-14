@@ -16,6 +16,8 @@ namespace hadis.Services
         private readonly NamazVaktiApiService _namazVaktiApiService;
         private readonly string _cacheDir;
         private static readonly HttpClient _calendarHttpClient = new();
+        // Ana sayfa ve bildirim planlaması aynı anda istek atınca aynı ay iki kez indirilmesin.
+        private static readonly SemaphoreSlim _districtFetchLock = new(1, 1);
         private const int CACHE_TTL_DAYS = 45; // 45 gün sonra cache expire olur
 
         public PrayerTimesService(NamazVaktiApiService namazVaktiApiService)
@@ -111,8 +113,14 @@ namespace hadis.Services
             }
 
             // 3. Azure API'den ilçe ID'sini bul ve veri çek
+            await _districtFetchLock.WaitAsync();
             try
             {
+                // Kilidi beklerken başka bir çağrı ayı önbelleğe yazmış olabilir.
+                var cachedAfterWait = await LoadMonthCacheAsync(sehir, ilce, date, useDistrict);
+                if (cachedAfterWait != null)
+                    return cachedAfterWait;
+
                 System.Diagnostics.Debug.WriteLine($"🔄 İlçe ID araniyor: {sehir}/{ilce} ({ulke})");
 
                 // Ana ve ek konumlar birbirinin ilçe kimliğini kullanmamalı.
@@ -125,34 +133,41 @@ namespace hadis.Services
                 {
                     System.Diagnostics.Debug.WriteLine($"✅ İlçe ID bulundu: {ilceId} ({sehir}/{ilce})");
                     
-                    DailyNamazVakitleri vakitler;
-                    
-                    if (date.Date == DateTime.Now.Date)
+                    string? timeZoneId = useDistrict ? "Europe/Istanbul" : null;
+                    DailyNamazVakitleri? vakitler = null;
+
+                    // Monthly yanıtının tamamını önbelleğe yaz: ay başına tek istek yeterli olur ve
+                    // sonraki günler (yarın, bildirim planlaması) API'ye gitmeden önbellekten okunur.
+                    System.Diagnostics.Debug.WriteLine($"📞 GetAylikVakitler çağrılıyor (ID: {ilceId})");
+                    var month = await _namazVaktiApiService.GetAylikVakitler(ilceId.Value);
+                    if (month != null)
+                    {
+                        foreach (var (dayDate, dayVakitler) in month)
+                        {
+                            await SaveDateCacheAsync(sehir, ilce, dayDate, dayVakitler, timeZoneId, useDistrict);
+                            if (dayDate == date.Date)
+                                vakitler = dayVakitler;
+                        }
+                    }
+
+                    // Aylık yanıt bugünü içermiyorsa günlük uca düş.
+                    if (vakitler == null && date.Date == DateTime.Now.Date)
                     {
                         System.Diagnostics.Debug.WriteLine($"📞 GetBugunVakitleri çağrılıyor (ID: {ilceId})");
                         vakitler = await _namazVaktiApiService.GetBugunVakitleri(ilceId.Value);
-                    }
-                    else
-                    {
-                        System.Diagnostics.Debug.WriteLine($"📞 GetTarihVakitleri çağrılıyor (ID: {ilceId}, Tarih: {date:yyyy-MM-dd})");
-                        vakitler = await _namazVaktiApiService.GetTarihVakitleri(ilceId.Value, date);
+                        if (vakitler != null)
+                            await SaveDateCacheAsync(sehir, ilce, date, vakitler, timeZoneId, useDistrict);
                     }
 
                     if (vakitler != null)
                     {
                         System.Diagnostics.Debug.WriteLine($"✅ Vakitler alındı: İmsak={vakitler.Imsak}, Yatsı={vakitler.Yatsi}");
-                        
+
                         if (useDistrict && storedId == 0)
                             Preferences.Default.Set(idKey, ilceId.Value);
 
-                        string? timeZoneId = useDistrict ? "Europe/Istanbul" : null;
-                        var result = ConvertToDateTimeDictionary(vakitler, date, timeZoneId);
-                        
-                        // Cache'e kaydet
-                        await SaveDateCacheAsync(sehir, ilce, date, vakitler, timeZoneId, useDistrict);
-                        
                         System.Diagnostics.Debug.WriteLine($"✅ Azure API'den çekildi: {date:yyyy-MM-dd}");
-                        return result;
+                        return ConvertToDateTimeDictionary(vakitler, date, timeZoneId);
                     }
                     else
                     {
@@ -170,6 +185,10 @@ namespace hadis.Services
                 System.Diagnostics.Debug.WriteLine($"❌ Azure API hatası: {ex.GetType().Name}: {ex.Message}");
                 if (ex.InnerException != null)
                     System.Diagnostics.Debug.WriteLine($"   Inner: {ex.InnerException.Message}");
+            }
+            finally
+            {
+                _districtFetchLock.Release();
             }
 
             // 4. Offline fallback - Tüm cache dosyalarından ara
