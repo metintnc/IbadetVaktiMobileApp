@@ -1,6 +1,5 @@
 using System;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -56,7 +55,7 @@ namespace hadis.Services
         }
 
         /// <summary>
-        /// Play Store ve/veya GitHub üzerinden güncelleme kontrolü yapar.
+        /// Uzak sürüm yapılandırmasını ve Android'de Play Core kullanılabilirliğini kontrol eder.
         /// </summary>
         public async Task<UpdateCheckResult> CheckForUpdateAsync(string? customUrl = null)
         {
@@ -69,52 +68,23 @@ namespace hadis.Services
 
                 Version currentVersion = AppInfo.Current.Version;
 
-                // 1. KONTROL: GitHub Remote Config (Zorunlu Güncelleme Şalteri Kontrolü)
-                UpdateInfoModel? remoteConfig = await FetchRemoteConfigAsync(customUrl);
+                var remoteConfig = await FetchRemoteConfigAsync(customUrl);
+                if (remoteConfig == null ||
+                    !Version.TryParse(remoteConfig.LatestVersion, out var latestVersion) ||
+                    latestVersion <= currentVersion)
+                    return result;
 
-                // 2. KONTROL: Play Store Sayfasından En Son Versiyonu Çek
-                string? playStoreVersionStr = await FetchLatestVersionFromPlayStoreAsync();
+#if ANDROID
+                if (!await IsPlayStoreUpdateAvailableAsync())
+                    return result;
+#endif
 
-                Version? targetVersion = null;
-                string latestVersionString = "";
+                if (Version.TryParse(remoteConfig.MinimumRequiredVersion, out var minimumVersion) &&
+                    minimumVersion > currentVersion)
+                    return new UpdateCheckResult { Status = UpdateStatus.Force, Info = remoteConfig };
 
-                if (!string.IsNullOrWhiteSpace(playStoreVersionStr) && Version.TryParse(CleanVersionString(playStoreVersionStr), out Version? pVer))
-                {
-                    targetVersion = pVer;
-                    latestVersionString = playStoreVersionStr;
-                }
-                else if (remoteConfig != null && Version.TryParse(CleanVersionString(remoteConfig.LatestVersion), out Version? rVer))
-                {
-                    targetVersion = rVer;
-                    latestVersionString = remoteConfig.LatestVersion;
-                }
-
-                if (targetVersion != null && targetVersion > currentVersion)
-                {
-                    result.Info.LatestVersion = latestVersionString;
-                    result.Info.UpdateTitle = remoteConfig?.UpdateTitle ?? "Yeni Güncelleme Mevcut! 🚀";
-                    
-                    bool isForceByConfig = remoteConfig != null && (remoteConfig.IsForceUpdate || 
-                        (Version.TryParse(CleanVersionString(remoteConfig.MinimumRequiredVersion), out Version? minReq) && currentVersion < minReq));
-
-                    bool isForceByVersionJump = (targetVersion.Major > currentVersion.Major) || (targetVersion.Minor > currentVersion.Minor);
-
-                    if (isForceByConfig || isForceByVersionJump)
-                    {
-                        result.Status = UpdateStatus.Force;
-                        result.Info.UpdateMessage = remoteConfig?.UpdateMessage ?? 
-                            $"Namaz Vakti uygulamasının önemli bir yeni sürümü ({latestVersionString}) yayınlandı. Uygulamayı kullanmaya devam edebilmek için lütfen güncelleyin.";
-                        return result;
-                    }
-
-                    if (ShouldShowUpdateAlert(latestVersionString))
-                    {
-                        result.Status = UpdateStatus.Optional;
-                        result.Info.UpdateMessage = remoteConfig?.UpdateMessage ?? 
-                            $"Namaz Vakti uygulamasının yeni sürümü ({latestVersionString}) Play Store'da yayınlandı. Daha iyi bir deneyim için lütfen uygulamanızı güncelleyin.";
-                        return result;
-                    }
-                }
+                if (ShouldShowUpdateAlert(remoteConfig.LatestVersion))
+                    return new UpdateCheckResult { Status = UpdateStatus.Optional, Info = remoteConfig };
             }
             catch (Exception ex)
             {
@@ -190,17 +160,39 @@ namespace hadis.Services
             try
             {
                 string url = !string.IsNullOrWhiteSpace(customUrl) ? customUrl : DefaultConfigUrl;
-                var request = new HttpRequestMessage(HttpMethod.Get, url);
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
                 request.Headers.Add("Cache-Control", "no-cache");
 
                 using var response = await _httpClient.SendAsync(request);
                 if (!response.IsSuccessStatusCode) return null;
 
                 string jsonContent = await response.Content.ReadAsStringAsync();
-                return JsonSerializer.Deserialize<UpdateInfoModel>(jsonContent, new JsonSerializerOptions
+                using var document = JsonDocument.Parse(jsonContent);
+                var remoteConfig = document.RootElement.Deserialize<UpdateInfoModel>(new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true
                 });
+
+                if (remoteConfig == null)
+                    return null;
+
+                // Only explicitly supplied versions can drive update decisions.
+                bool hasLatestVersion = false;
+                bool hasMinimumVersion = false;
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    var name = property.Name;
+                    hasLatestVersion |= string.Equals(name, "latest_version", StringComparison.OrdinalIgnoreCase);
+                    hasMinimumVersion |= string.Equals(name, "minimum_required_version", StringComparison.OrdinalIgnoreCase);
+                }
+
+                if (!hasLatestVersion)
+                    return null;
+
+                if (!hasMinimumVersion)
+                    remoteConfig.MinimumRequiredVersion = string.Empty;
+
+                return remoteConfig;
             }
             catch
             {
@@ -208,37 +200,23 @@ namespace hadis.Services
             }
         }
 
-        private async Task<string?> FetchLatestVersionFromPlayStoreAsync()
+#if ANDROID
+        private static async Task<bool> IsPlayStoreUpdateAvailableAsync()
         {
-            try
+            var manager = Xamarin.Google.Android.Play.Core.AppUpdate.AppUpdateManagerFactory.Create(Android.App.Application.Context);
+            var task = manager.GetAppUpdateInfo();
+            var availability = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            task.AddOnSuccessListener(new OnSuccessListenerHandler(result =>
             {
-                string storeUrl = $"https://play.google.com/store/apps/details?id={PackageName}&hl=tr&gl=US";
-                
-                using var request = new HttpRequestMessage(HttpMethod.Get, storeUrl);
-                request.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36");
+                var info = result as Xamarin.Google.Android.Play.Core.AppUpdate.AppUpdateInfo;
+                availability.TrySetResult(info?.UpdateAvailability() ==
+                    Xamarin.Google.Android.Play.Core.AppUpdate.Install.Model.UpdateAvailability.UpdateAvailable);
+            }));
+            task.AddOnFailureListener(new OnFailureListenerHandler(_ => availability.TrySetResult(false)));
 
-                using var response = await _httpClient.SendAsync(request);
-                if (!response.IsSuccessStatusCode)
-                    return null;
-
-                string html = await response.Content.ReadAsStringAsync();
-
-                var match1 = Regex.Match(html, @"\[\[\[\""(\d+\.\d+(\.\d+)?)\""\]\]");
-                if (match1.Success) return match1.Groups[1].Value;
-
-                var match2 = Regex.Match(html, @"\""softwareVersion\""\s*:\s*\""([0-9\.]+)\""");
-                if (match2.Success) return match2.Groups[1].Value;
-
-                var match3 = Regex.Match(html, @"htl2eb\"">([0-9\.]+)</span>");
-                if (match3.Success) return match3.Groups[1].Value;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Play Store versiyon çekme hatası: {ex.Message}");
-            }
-
-            return null;
+            return await availability.Task.WaitAsync(TimeSpan.FromSeconds(5));
         }
+#endif
 
         private bool ShouldShowUpdateAlert(string latestVersion)
         {
@@ -284,15 +262,6 @@ namespace hadis.Services
                 }
                 catch { }
             }
-        }
-
-        private string CleanVersionString(string ver)
-        {
-            if (string.IsNullOrWhiteSpace(ver)) return "1.0.0";
-            ver = ver.Trim().TrimStart('v', 'V');
-            int dashIdx = ver.IndexOf('-');
-            if (dashIdx > 0) ver = ver.Substring(0, dashIdx);
-            return ver;
         }
     }
 
