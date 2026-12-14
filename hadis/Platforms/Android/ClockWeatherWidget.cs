@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Text.Json;
 using Android.Locations;
 using System.Net.Http;
+using Microsoft.Maui.Storage;
 
 namespace hadis.Platforms.Android
 {
@@ -22,14 +23,19 @@ namespace hadis.Platforms.Android
     [MetaData("android.appwidget.provider", Resource = "@xml/clock_weather_widget_info")]
     public class ClockWeatherWidget : AppWidgetProvider
     {
-        public override void OnUpdate(Context? context, AppWidgetManager? appWidgetManager, int[]? appWidgetIds)
+        public override async void OnUpdate(Context? context, AppWidgetManager? appWidgetManager, int[]? appWidgetIds)
         {
             if (context == null || appWidgetManager == null || appWidgetIds == null)
                 return;
 
-            foreach (var appWidgetId in appWidgetIds)
+            var pending = GoAsync();
+            try
             {
-                _ = UpdateAppWidgetAsync(context, appWidgetManager, appWidgetId);
+                await Task.WhenAll(appWidgetIds.Select(id => UpdateAppWidgetAsync(context, appWidgetManager, id)));
+            }
+            finally
+            {
+                pending?.Finish();
             }
         }
 
@@ -42,9 +48,8 @@ namespace hadis.Platforms.Android
 
             var action = intent.Action;
             
-            // Only update on standard widget events
-            if (action == AppWidgetManager.ActionAppwidgetUpdate ||
-                action == Intent.ActionTimezoneChanged) 
+            // Standard widget updates are dispatched by AppWidgetProvider.
+            if (action == Intent.ActionTimezoneChanged)
             {
                 var appWidgetManager = AppWidgetManager.GetInstance(context);
                 var componentName = new ComponentName(context, Java.Lang.Class.FromType(typeof(ClockWeatherWidget)));
@@ -77,7 +82,7 @@ namespace hadis.Platforms.Android
                 var containerId = context.Resources?.GetIdentifier("widget_container", "id", packageName) ?? 0;
 
                 // Namaz vakti bilgisini al
-                var (namazAdi, kalanSureSpan) = await GetNextPrayerTimeAsync(context);
+                var (namazAdi, kalanSureSpan) = await GetNextPrayerTimeAsync();
                 
                 if (namazAdiId != 0)
                     views.SetTextViewText(namazAdiId, namazAdi);
@@ -101,7 +106,7 @@ namespace hadis.Platforms.Android
                     }
                     else
                     {
-                        // Negatif veya 0 ise "--" göster (fallback olarak TextView olmasa da Chronometer 00:00 gösterebilir)
+                        views.SetChronometer(kalanSureId, global::Android.OS.SystemClock.ElapsedRealtime(), null, false);
                         views.SetTextViewText(kalanSureId, "--");
                     }
                 }
@@ -122,16 +127,25 @@ namespace hadis.Platforms.Android
             }
         }
 
-        private static async Task<(string namazAdi, TimeSpan kalanSure)> GetNextPrayerTimeAsync(Context context)
+        private static async Task<(string namazAdi, TimeSpan kalanSure)> GetNextPrayerTimeAsync()
         {
             try
             {
+                var preferences = Preferences.Default;
+                bool automatic = preferences.Get("OtomatikKonum", false);
+                var city = preferences.Get(automatic ? "LastAutoSehir" : "ManuelSehir", "").Replace(" ", "").ToLowerInvariant();
+                var district = preferences.Get(automatic ? "LastAutoIlce" : "ManuelIlce", "").Replace(" ", "").ToLowerInvariant();
+                if (string.IsNullOrEmpty(city))
+                    return ("Veri Bekleniyor", TimeSpan.Zero);
+
+                // Match PrayerTimesService.GetCacheFilePath for both dates.
+                var cachePrefix = $"prayer_{city}_{district}_";
                 var today = DateTime.Today;
-                var times = await TryLoadFromAppCache(context, today);
+                var times = await TryLoadFromAppCache(cachePrefix, today);
                 if (times != null && times["Yatsi"] > DateTime.Now)
                     return FindNextPrayer(times);
 
-                var tomorrow = await TryLoadFromAppCache(context, today.AddDays(1));
+                var tomorrow = await TryLoadFromAppCache(cachePrefix, today.AddDays(1));
                 if (tomorrow != null)
                     return FindNextPrayer(tomorrow);
 
@@ -158,60 +172,13 @@ namespace hadis.Platforms.Android
         }
 
         // Yeni Diyanet API Onbellek dosyasini okumaya calis
-        private static async Task<Dictionary<string, DateTime>> TryLoadFromAppCache(Context context, DateTime date)
+        private static async Task<Dictionary<string, DateTime>?> TryLoadFromAppCache(string cachePrefix, DateTime date)
         {
             try
             {
-                // FileSystem.AppDataDirectory karsiligi Context.FilesDir
-                var cacheDir = System.IO.Path.Combine(context.FilesDir.AbsolutePath, "prayer_cache");
-                if (!System.IO.Directory.Exists(cacheDir)) return null;
-
-                string targetDateStr = date.ToString("yyyy_MM_dd");
-                string foundPath = null;
-
-                // 1. Standart format: prayer_{date:yyyy_MM_dd}.json
-                var exactPath = System.IO.Path.Combine(cacheDir, $"prayer_{targetDateStr}.json");
-                if (System.IO.File.Exists(exactPath))
-                {
-                    foundPath = exactPath;
-                }
-                else
-                {
-                    // 2. PrayerTimesService formatı: prayer_{sehir}_{ilce}_{date:yyyy_MM_dd}.json
-                    string sehir = "";
-                    string ilce = "";
-                    try
-                    {
-                        var prefs = context.GetSharedPreferences($"{context.PackageName}.xamarinessentials", FileCreationMode.Private);
-                        sehir = prefs?.GetString("ManuelSehir", "") ?? "";
-                        ilce = prefs?.GetString("ManuelIlce", "") ?? "";
-                    }
-                    catch { }
-
-                    var s = sehir.Replace(" ", "").ToLowerInvariant();
-                    var i = ilce.Replace(" ", "").ToLowerInvariant();
-
-                    if (!string.IsNullOrEmpty(s))
-                    {
-                        var specificPath = System.IO.Path.Combine(cacheDir, $"prayer_{s}_{i}_{targetDateStr}.json");
-                        if (System.IO.File.Exists(specificPath))
-                        {
-                            foundPath = specificPath;
-                        }
-                    }
-
-                    // 3. Bulunamadıysa o güne ait en güncel cache dosyasını al (*_{targetDateStr}.json)
-                    if (foundPath == null)
-                    {
-                        var matchingFiles = System.IO.Directory.GetFiles(cacheDir, $"*_{targetDateStr}.json");
-                        if (matchingFiles != null && matchingFiles.Length > 0)
-                        {
-                            foundPath = System.Linq.Enumerable.OrderByDescending(matchingFiles, f => new System.IO.FileInfo(f).LastWriteTime).First();
-                        }
-                    }
-                }
-
-                if (foundPath != null && System.IO.File.Exists(foundPath))
+                var cacheDir = System.IO.Path.Combine(FileSystem.AppDataDirectory, "prayer_cache");
+                var foundPath = System.IO.Path.Combine(cacheDir, $"{cachePrefix}{date:yyyy_MM_dd}.json");
+                if (System.IO.File.Exists(foundPath))
                 {
                     var json = await System.IO.File.ReadAllTextAsync(foundPath);
                     using var doc = JsonDocument.Parse(json);
