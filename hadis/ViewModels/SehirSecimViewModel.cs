@@ -298,7 +298,7 @@ namespace hadis.ViewModels
             else if (_isSelectingDistrict)
             {
                 // Kullanıcı ilçe seçiyor → doğrudan kaydet
-                await FinalizeSelection(city.Name);
+                await FinalizeSelection(city);
             }
             else
             {
@@ -339,7 +339,7 @@ namespace hadis.ViewModels
             else
             {
                 _selectedCityForDistrict = city;
-                _ = FinalizeSelection(city.Name);
+                _ = FinalizeSelection(city);
             }
         }
 
@@ -365,29 +365,36 @@ namespace hadis.ViewModels
             FilteredCities = new ObservableCollection<City>(_allCities.OrderBy(c => c.Name));
         }
 
-        private async Task FinalizeSelection(string district)
+        private async Task FinalizeSelection(City selection)
         {
             if (_selectedCityForDistrict == null) return;
+
+            // İlçenin kendi koordinatı yoksa il merkezininkini sakla: hava durumu, widget ve
+            // "kayıtlı konum" kontrolleri koordinata ihtiyaç duyar. Manuel Türkiye ilçelerinde
+            // PrayerTimesService vakitleri koordinattan değil ilçe kimliğinden çeker.
+            bool hasOwnCoordinates = Math.Abs(selection.Latitude) > 0.0001 && Math.Abs(selection.Longitude) > 0.0001;
+            double latitude = hasOwnCoordinates ? selection.Latitude : _selectedCityForDistrict.Latitude;
+            double longitude = hasOwnCoordinates ? selection.Longitude : _selectedCityForDistrict.Longitude;
 
             var mevcutAnaSehir = Preferences.Default.Get("ManuelSehir", string.Empty);
             
             if (string.IsNullOrEmpty(mevcutAnaSehir))
             {
                 Preferences.Default.Set("ManuelSehir", _selectedCityForDistrict.Name);
-                Preferences.Default.Set("ManuelIlce", district);
+                Preferences.Default.Set("ManuelIlce", selection.Name);
                 Preferences.Default.Set("ManuelUlke", _selectedCountryName ?? "Türkiye");
-                Preferences.Default.Set("ManuelLatitude", _selectedCityForDistrict.Latitude);
-                Preferences.Default.Set("ManuelLongitude", _selectedCityForDistrict.Longitude);
+                Preferences.Default.Set("ManuelLatitude", latitude);
+                Preferences.Default.Set("ManuelLongitude", longitude);
                 Preferences.Default.Set("OtomatikKonum", false);
 
                 var sharedName = $"{AppInfo.PackageName}.xamarinessentials";
-                Preferences.Set("ManuelLatitude", _selectedCityForDistrict.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture), sharedName);
-                Preferences.Set("ManuelLongitude", _selectedCityForDistrict.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture), sharedName);
+                Preferences.Set("ManuelLatitude", latitude.ToString(System.Globalization.CultureInfo.InvariantCulture), sharedName);
+                Preferences.Set("ManuelLongitude", longitude.ToString(System.Globalization.CultureInfo.InvariantCulture), sharedName);
                 Preferences.Set("OtomatikKonum", false, sharedName);
             }
             else
             {
-                SaveAddedCity(_selectedCityForDistrict.Name, district, _selectedCountryName ?? "Türkiye", _selectedCityForDistrict.Latitude, _selectedCityForDistrict.Longitude);
+                SaveAddedCity(_selectedCityForDistrict.Name, selection.Name, _selectedCountryName ?? "Türkiye", latitude, longitude);
             }
             
             _prayerTimesService.ClearCache();

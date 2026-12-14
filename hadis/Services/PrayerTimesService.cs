@@ -1,3 +1,4 @@
+using hadis.Data;
 using hadis.Helpers;
 using hadis.Models;
 using System.Globalization;
@@ -62,14 +63,20 @@ namespace hadis.Services
         /// Belirli bir tarih için namaz vakitlerini döndürür.
         /// Stratejisi:
         /// 1. Local Cache
-        /// 2. Azure API
+        /// 2. Manuel ilçeler için ilçe API'si, koordinatlar için aylık takvim
         /// 3. Offline Cache (fallback)
         /// </summary>
         public async Task<Dictionary<string, DateTime>?> GetPrayerTimesForDateAsync(
             DateTime date, string ilce, string sehir, string ulke = "Türkiye", double? lat = null, double? lon = null)
         {
-            // 1. Bu ayı cache'den kontrol et
-            var cachedData = await LoadMonthCacheAsync(sehir, ilce, date);
+            // Eski manuel kayıtlardaki koordinatlar il merkezine ait olabilir.
+            // GPS konumlarında ise gerçek koordinatları kullanmaya devam et.
+            bool hasCoordinates = HasValidCoordinates(lat, lon);
+            bool useDistrict = ulke == "Türkiye" && !string.IsNullOrEmpty(sehir)
+                && TurkeyDistricts.All.TryGetValue(sehir, out var districts) && districts.Contains(ilce)
+                && (!hasCoordinates || !Preferences.Default.Get("OtomatikKonum", false));
+
+            var cachedData = await LoadMonthCacheAsync(sehir, ilce, date, useDistrict);
             if (cachedData != null)
             {
                 System.Diagnostics.Debug.WriteLine($"✅ Cache hit: {date:yyyy-MM-dd}");
@@ -77,28 +84,28 @@ namespace hadis.Services
             }
 
             if (Connectivity.NetworkAccess == NetworkAccess.None)
-                return await TryOfflineFallbackAsync(sehir, ilce, date);
+                return await TryOfflineFallbackAsync(sehir, ilce, date, useDistrict);
 
             // 2. Koordinatlar mevcutsa aylık takvim kaynağından çek
-            if (HasValidCoordinates(lat, lon))
+            if (hasCoordinates && !useDistrict)
             {
                 var calendarMonth = await GetPrayerTimesMonthFromCalendarAsync(date, lat!.Value, lon!.Value);
                 if (calendarMonth != null && calendarMonth.Count > 0)
                 {
-                    DailyNamazVakitleri? requestedDay = null;
+                    Dictionary<string, DateTime>? requestedDay = null;
 
                     foreach (var item in calendarMonth)
                     {
-                        await SaveDateCacheAsync(sehir, ilce, item.Date, item.Vakitler);
+                        await SaveDateCacheAsync(sehir, ilce, item.Date, item.Vakitler, item.TimeZoneId, false);
 
                         if (item.Date.Date == date.Date)
-                            requestedDay = item.Vakitler;
+                            requestedDay = ConvertToDateTimeDictionary(item.Vakitler, date, item.TimeZoneId);
                     }
 
                     if (requestedDay != null)
                     {
                         System.Diagnostics.Debug.WriteLine($"✅ Takvim kaynağından çekildi: {date:yyyy-MM-dd}");
-                        return ConvertToDateTimeDictionary(requestedDay, date);
+                        return requestedDay;
                     }
                 }
             }
@@ -108,7 +115,11 @@ namespace hadis.Services
             {
                 System.Diagnostics.Debug.WriteLine($"🔄 İlçe ID araniyor: {sehir}/{ilce} ({ulke})");
 
-                var ilceId = await _namazVaktiApiService.GetIlceIdBySehir(sehir, ilce, ulke);
+                // Ana ve ek konumlar birbirinin ilçe kimliğini kullanmamalı.
+                var idKey = $"PrayerDistrictId_{sehir}_{ilce}";
+                int storedId = useDistrict ? Preferences.Default.Get(idKey, 0) : 0;
+                int? ilceId = storedId > 0 ? storedId
+                    : await _namazVaktiApiService.GetIlceIdBySehir(sehir, ilce, ulke);
                 
                 if (ilceId.HasValue)
                 {
@@ -131,10 +142,14 @@ namespace hadis.Services
                     {
                         System.Diagnostics.Debug.WriteLine($"✅ Vakitler alındı: İmsak={vakitler.Imsak}, Yatsı={vakitler.Yatsi}");
                         
-                        var result = ConvertToDateTimeDictionary(vakitler, date);
+                        if (useDistrict && storedId == 0)
+                            Preferences.Default.Set(idKey, ilceId.Value);
+
+                        string? timeZoneId = useDistrict ? "Europe/Istanbul" : null;
+                        var result = ConvertToDateTimeDictionary(vakitler, date, timeZoneId);
                         
                         // Cache'e kaydet
-                        await SaveDateCacheAsync(sehir, ilce, date, vakitler);
+                        await SaveDateCacheAsync(sehir, ilce, date, vakitler, timeZoneId, useDistrict);
                         
                         System.Diagnostics.Debug.WriteLine($"✅ Azure API'den çekildi: {date:yyyy-MM-dd}");
                         return result;
@@ -158,7 +173,7 @@ namespace hadis.Services
             }
 
             // 4. Offline fallback - Tüm cache dosyalarından ara
-            var offlineResult = await TryOfflineFallbackAsync(sehir, ilce, date);
+            var offlineResult = await TryOfflineFallbackAsync(sehir, ilce, date, useDistrict);
             if (offlineResult != null)
             {
                 System.Diagnostics.Debug.WriteLine($"⚠️ Offline fallback: {date:yyyy-MM-dd}");
@@ -216,11 +231,22 @@ namespace hadis.Services
         public async Task<Dictionary<string, DateTime>?> GetCountdownTimesAsync(
             DateTime date, string ilce, string sehir, string ulke = "Türkiye", double? lat = null, double? lon = null)
         {
+            // Bildirim ayarları yalnızca ana konumun adını gönderir.
+            if (lat == null && lon == null && !string.IsNullOrEmpty(sehir)
+                && sehir == Preferences.Default.Get("ManuelSehir", "")
+                && ilce == Preferences.Default.Get("ManuelIlce", ""))
+            {
+                ulke = Preferences.Default.Get("ManuelUlke", ulke);
+                lat = Preferences.Default.Get("ManuelLatitude", 0.0);
+                lon = Preferences.Default.Get("ManuelLongitude", 0.0);
+            }
+
             var today = await GetPrayerTimesForDateAsync(date, ilce, sehir, ulke, lat, lon);
             if (today == null) return null;
 
             var tomorrow = await GetPrayerTimesForDateAsync(date.Date.AddDays(1), ilce, sehir, ulke, lat, lon);
-            if (tomorrow != null && tomorrow.TryGetValue("Imsak", out var imsak) && imsak.Date == date.Date.AddDays(1))
+            // Saat dilimi dönüşümünden sonra imsak cihazda farklı bir güne düşebilir.
+            if (tomorrow != null && tomorrow.TryGetValue("Imsak", out var imsak) && imsak != DateTime.MinValue)
                 today[PrayerTimeHelper.NextImsakKey] = imsak;
 
             return today;
@@ -233,11 +259,14 @@ namespace hadis.Services
             return Path.Combine(_cacheDir, $"prayer_{s}_{i}_{date:yyyy_MM_dd}.json");
         }
 
-        /// <summary>
-        /// Ayın tamamı için cache'ten veri yüklemeye çalışır
-        /// İçinde aradığımız tarihe ait veri varsa onu döndürür
-        /// </summary>
-        private async Task<Dictionary<string, DateTime>?> LoadMonthCacheAsync(string sehir, string ilce, DateTime date)
+        private sealed class CachedDay : DailyNamazVakitleri
+        {
+            public string? TimeZoneId { get; set; }
+            // Eski dosyalarda null. Çevrimiçiyken bu kayıtları API'den yenile.
+            public bool? IsDistrict { get; set; }
+        }
+
+        private async Task<Dictionary<string, DateTime>?> LoadMonthCacheAsync(string sehir, string ilce, DateTime date, bool useDistrict)
         {
             try
             {
@@ -255,11 +284,11 @@ namespace hadis.Services
                 }
 
                 string json = await File.ReadAllTextAsync(filePath);
-                var cachedVakitler = JsonSerializer.Deserialize<DailyNamazVakitleri>(json);
+                var cachedVakitler = JsonSerializer.Deserialize<CachedDay>(json);
                 
-                if (cachedVakitler != null && MatchesDate(cachedVakitler, date))
+                if (cachedVakitler != null && cachedVakitler.IsDistrict == useDistrict && MatchesDate(cachedVakitler, date))
                 {
-                    return ConvertToDateTimeDictionary(cachedVakitler, date);
+                    return ConvertToDateTimeDictionary(cachedVakitler, date, cachedVakitler.TimeZoneId);
                 }
 
                 return null;
@@ -271,12 +300,17 @@ namespace hadis.Services
             }
         }
 
-        private async Task SaveDateCacheAsync(string sehir, string ilce, DateTime date, DailyNamazVakitleri vakitler)
+        private async Task SaveDateCacheAsync(string sehir, string ilce, DateTime date, DailyNamazVakitleri vakitler,
+            string? timeZoneId, bool useDistrict)
         {
             try
             {
                 string filePath = GetCacheFilePath(sehir, ilce, date);
-                string json = JsonSerializer.Serialize(vakitler);
+                // Ham saatleri sakla. Cihazın saat dilimi okuma anında değişmiş olabilir.
+                var entry = JsonSerializer.SerializeToNode(vakitler)!.AsObject();
+                entry[nameof(CachedDay.TimeZoneId)] = timeZoneId;
+                entry[nameof(CachedDay.IsDistrict)] = useDistrict;
+                string json = entry.ToJsonString();
                 await File.WriteAllTextAsync(filePath, json);
 
                 // Widget ve harici okuyucular için doğrudan tarih önbelleği de kaydedilir
@@ -332,7 +366,22 @@ namespace hadis.Services
                    Math.Abs(lat.Value) > 0.0001 && Math.Abs(lon.Value) > 0.0001;
         }
 
-        private async Task<List<(DateTime Date, DailyNamazVakitleri Vakitler)>?> GetPrayerTimesMonthFromCalendarAsync(DateTime date, double latitude, double longitude)
+        private sealed class CalendarMonth
+        {
+            public List<CalendarDay>? Data { get; set; }
+        }
+
+        private sealed class CalendarDay : CalendarData
+        {
+            public CalendarMeta? Meta { get; set; }
+        }
+
+        private sealed class CalendarMeta
+        {
+            public string? Timezone { get; set; }
+        }
+
+        private async Task<List<(DateTime Date, DailyNamazVakitleri Vakitler, string? TimeZoneId)>?> GetPrayerTimesMonthFromCalendarAsync(DateTime date, double latitude, double longitude)
         {
             try
             {
@@ -344,12 +393,12 @@ namespace hadis.Services
                     latitude,
                     longitude);
 
-                var response = await _calendarHttpClient.GetFromJsonAsync<CalendarResponse>(url);
+                var response = await _calendarHttpClient.GetFromJsonAsync<CalendarMonth>(url);
                 var monthData = response?.Data;
                 if (monthData == null || monthData.Count == 0)
                     return null;
 
-                var result = new List<(DateTime Date, DailyNamazVakitleri Vakitler)>();
+                var result = new List<(DateTime Date, DailyNamazVakitleri Vakitler, string? TimeZoneId)>();
 
                 foreach (var day in monthData)
                 {
@@ -376,7 +425,7 @@ namespace hadis.Services
                         ShapeMoonUrl = string.Empty,
                         AstronomicalSunset = string.Empty,
                         AstronomicalSunrise = string.Empty
-                    }));
+                    }, day.Meta?.Timezone));
                 }
 
                 return result;
@@ -401,7 +450,7 @@ namespace hadis.Services
         // Offline Fallback
         // ================================================================
 
-        private async Task<Dictionary<string, DateTime>?> TryOfflineFallbackAsync(string sehir, string ilce, DateTime date)
+        private async Task<Dictionary<string, DateTime>?> TryOfflineFallbackAsync(string sehir, string ilce, DateTime date, bool useDistrict)
         {
             try
             {
@@ -418,12 +467,12 @@ namespace hadis.Services
                     try
                     {
                         string json = await File.ReadAllTextAsync(file);
-                        var vakitler = JsonSerializer.Deserialize<DailyNamazVakitleri>(json);
+                        var vakitler = JsonSerializer.Deserialize<CachedDay>(json);
                         
-                        if (vakitler != null && MatchesDate(vakitler, date))
+                        if (vakitler != null && (vakitler.IsDistrict ?? false) == useDistrict && MatchesDate(vakitler, date))
                         {
                             System.Diagnostics.Debug.WriteLine($"✅ Offline cache'te tarih bulundu: {file}");
-                            return ConvertToDateTimeDictionary(vakitler, date);
+                            return ConvertToDateTimeDictionary(vakitler, date, vakitler.TimeZoneId);
                         }
                     }
                     catch { }
@@ -441,21 +490,13 @@ namespace hadis.Services
         // Helpers
         // ================================================================
 
-        private static Dictionary<string, DateTime> ConvertToDateTimeDictionary(DailyNamazVakitleri vakitler, DateTime date)
+        private static Dictionary<string, DateTime> ConvertToDateTimeDictionary(DailyNamazVakitleri vakitler, DateTime date, string? timeZoneId)
         {
             DateTime ParseTime(string timeStr)
             {
-                if (string.IsNullOrEmpty(timeStr)) 
-                    return DateTime.MinValue;
-                
-                try
-                {
-                    return DateTime.Parse($"{date:yyyy-MM-dd} {timeStr}");
-                }
-                catch
-                {
-                    return DateTime.MinValue;
-                }
+                return TimeOnly.TryParse(timeStr, CultureInfo.InvariantCulture, out var time)
+                    ? PrayerTimeHelper.ToDeviceLocalTime(date.Date + time.ToTimeSpan(), timeZoneId)
+                    : DateTime.MinValue;
             }
 
             return new Dictionary<string, DateTime>
