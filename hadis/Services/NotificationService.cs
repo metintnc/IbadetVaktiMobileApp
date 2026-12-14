@@ -1,6 +1,9 @@
 using Plugin.LocalNotification;
 using hadis.Models;
 using hadis.Helpers;
+#if ANDROID
+using hadis.Platforms.Android.Services;
+#endif
 
 namespace hadis.Services
 {
@@ -104,7 +107,7 @@ namespace hadis.Services
                 
                 if (!isEnabled)
                 {
-                    LocalNotificationCenter.Current.Cancel(notificationId);
+                    CancelPrayerNotifications(notificationId);
                     skippedCount++;
                     continue;
                 }
@@ -116,7 +119,7 @@ namespace hadis.Services
 
                 if (notifyTime < DateTime.Now)
                 {
-                    LocalNotificationCenter.Current.Cancel(notificationId);
+                    CancelPrayerNotifications(notificationId);
                     System.Diagnostics.Debug.WriteLine($"   ⭐ Zaman geçmiş, atlanıyor (Şimdi: {DateTime.Now:HH:mm:ss})");
                     skippedCount++;
                     continue; 
@@ -165,7 +168,20 @@ namespace hadis.Services
 
                 try
                 {
+#if ANDROID
+                    if (ExactAlarmPermission.CanScheduleExact())
+                    {
+                        InexactPrayerAlarm.Cancel(notificationId);
+                        await LocalNotificationCenter.Current.Show(request);
+                    }
+                    else
+                    {
+                        CancelPrayerNotifications(notificationId);
+                        InexactPrayerAlarm.Schedule(request, notifyTime);
+                    }
+#else
                     await LocalNotificationCenter.Current.Show(request);
+#endif
                     scheduledCount++;
                     System.Diagnostics.Debug.WriteLine($"   ✅ Bildirim zamanlandı: ID={notificationId}, Zaman={notifyTime:HH:mm:ss}");
                 }
@@ -200,6 +216,9 @@ namespace hadis.Services
 
         public void CancelAllNotifications()
         {
+#if ANDROID
+            InexactPrayerAlarm.CancelAll();
+#endif
             LocalNotificationCenter.Current.CancelAll();
             System.Diagnostics.Debug.WriteLine("🗑️ Tüm bildirimler iptal edildi");
         }
@@ -313,7 +332,6 @@ namespace hadis.Services
 
         private static void CancelStalePrayerNotifications(DateTime today, int days)
         {
-            var notifications = LocalNotificationCenter.Current;
             var ids = new List<int>();
 
             bool migrateLegacyIds = !Preferences.Default.Get(DateBasedIdsMigratedKey, false);
@@ -338,10 +356,18 @@ namespace hadis.Services
             }
 
             if (ids.Count > 0)
-                notifications.Cancel(ids.ToArray());
+                CancelPrayerNotifications(ids.ToArray());
 
             if (migrateLegacyIds)
                 Preferences.Default.Set(DateBasedIdsMigratedKey, true);
+        }
+
+        private static void CancelPrayerNotifications(params int[] notificationIds)
+        {
+#if ANDROID
+            InexactPrayerAlarm.Cancel(notificationIds);
+#endif
+            LocalNotificationCenter.Current.Cancel(notificationIds);
         }
 
         public async Task ShowPersistentNotificationAsync(string title, string message)

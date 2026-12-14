@@ -5,6 +5,9 @@ using hadis.Services;
 using hadis.Helpers;
 using hadis.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+#if ANDROID
+using hadis.Platforms.Android.Services;
+#endif
 
 namespace hadis
 {
@@ -239,6 +242,15 @@ namespace hadis
                         await CheckAppUpdateAsync();
                     });
                 }
+
+#if ANDROID
+                if (!_viewModel.IsLocationErrorVisible &&
+                    !_viewModel.IsInternetErrorVisible &&
+                    _viewModel.NamazVakitleri is { Count: > 0 })
+                {
+                    _ = ExactAlarmPermission.PromptIfNeededAsync(this);
+                }
+#endif
             }
             catch (Exception ex)
             {
