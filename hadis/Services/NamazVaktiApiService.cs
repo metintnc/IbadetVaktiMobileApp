@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using hadis.Models;
@@ -105,33 +106,56 @@ namespace hadis.Services
                 if (tarih.Date == DateTime.Now.Date)
                     return await GetBugunVakitleri(cityId);
 
-                // Monthly endpoint, Daily endpoint'in aksine istenen ayın tüm günlerini döndürür.
-                var response = await _httpClient.GetAsync($"api/AwqatSalah/Monthly/{cityId}");
-                
-                if (!response.IsSuccessStatusCode)
-                {
-                    System.Diagnostics.Debug.WriteLine($"API Hatasi: {response.StatusCode}");
-                    return null;
-                }
-
-                var apiResponse = await response.Content.ReadFromJsonAsync<ApiResponse<List<DailyNamazVakitleri>>>();
-                
-                if (apiResponse?.Success == true && apiResponse.Data != null)
-                {
-                    var targetDate = tarih.Date;
-                    return apiResponse.Data.FirstOrDefault(item =>
-                        DateTime.TryParse(item.GregorianDateIso, out var isoDate) &&
-                        isoDate.Date == targetDate) ??
-                        apiResponse.Data.FirstOrDefault(item =>
-                            DateTime.TryParse(item.GregorianDateShort, out var shortDate) &&
-                            shortDate.Date == targetDate);
-                }
-                
-                return null;
+                var month = await GetAylikVakitler(cityId);
+                return month?.FirstOrDefault(day => day.Date == tarih.Date).Vakitler;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"NamazVaktiApiService Hatasi: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Monthly endpoint'inden dönen tüm günleri tarihleriyle birlikte döndürür.
+        /// Tek istekle bir aylık veri alınıp önbelleğe yazılabilsin diye ayrı tutulur.
+        /// </summary>
+        public async Task<List<(DateTime Date, DailyNamazVakitleri Vakitler)>?> GetAylikVakitler(int cityId)
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync($"api/AwqatSalah/Monthly/{cityId}");
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    System.Diagnostics.Debug.WriteLine($"API Hatasi (Monthly): {response.StatusCode}");
+                    return null;
+                }
+
+                var apiResponse = await response.Content.ReadFromJsonAsync<ApiResponse<List<DailyNamazVakitleri>>>();
+                if (apiResponse?.Success != true || apiResponse.Data == null)
+                    return null;
+
+                var result = new List<(DateTime Date, DailyNamazVakitleri Vakitler)>();
+                foreach (var item in apiResponse.Data)
+                {
+                    // Tarih "2026-12-15T00:00:00+03:00" biçimindedir. DateTime.TryParse bunu cihazın
+                    // saat dilimine çevirir; Türkiye'nin batısındaki cihazlarda gün bir geri kayardı.
+                    // DateTimeOffset.Date, tarihi API'nin kendi saat dilimindeki haliyle verir.
+                    if (DateTimeOffset.TryParse(item.GregorianDateIso, CultureInfo.InvariantCulture,
+                            DateTimeStyles.None, out var isoDate))
+                        result.Add((isoDate.Date, item));
+                    else if (DateTime.TryParseExact(item.GregorianDateShort, "dd.MM.yyyy",
+                            CultureInfo.InvariantCulture, DateTimeStyles.None, out var shortDate))
+                        result.Add((shortDate.Date, item));
+                }
+
+                System.Diagnostics.Debug.WriteLine($"Monthly: {result.Count} gün alındı (ID: {cityId})");
+                return result;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"GetAylikVakitler Hatasi: {ex.Message}");
                 return null;
             }
         }
@@ -419,6 +443,7 @@ namespace hadis.Services
                     else
                     {
                         System.Diagnostics.Debug.WriteLine($"Ilce bulunamadi: {ilceAdi}, merkez ilce kullaniliyor");
+                        System.Diagnostics.Debug.WriteLine($"   Diyanet ilceleri ({il.Name}): {string.Join(", ", ilceler.Select(i => i.Name))}");
                     }
                 }
 
@@ -538,8 +563,9 @@ namespace hadis.Services
                 {
                     if (!string.IsNullOrEmpty(GregorianDateIso))
                     {
-                        var dt = DateTime.Parse(GregorianDateIso);
-                        return dt.ToString("yyyy-MM-dd");
+                        // Cihaz saat dilimine çevirmeden, tarihin kendi takvim günü alınır.
+                        var dt = DateTimeOffset.Parse(GregorianDateIso, CultureInfo.InvariantCulture);
+                        return dt.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                     }
                     if (!string.IsNullOrEmpty(GregorianDateShort))
                     {
