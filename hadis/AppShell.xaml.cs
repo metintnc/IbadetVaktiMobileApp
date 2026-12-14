@@ -114,8 +114,10 @@ namespace hadis
         {
             try
             {
+                // Not: Sayfalar (ör. Kuran) burada oluşturulmamalı. Sayfa kurucusu InitializeComponent()
+                // çağırır ve UI thread dışında çalışması çökmeye yol açabilir; ayrıca Kuran Transient
+                // kayıtlı olduğundan burada oluşturulan örnek zaten hiç kullanılmıyordu.
                 Parallel.Invoke(
-                    () => _ = _serviceProvider.GetService<Kuran>(),
                     () => _ = _serviceProvider.GetService<INativeCompassService>(),
                     () => _ = _serviceProvider.GetService<QuranApiService>()
                 );
