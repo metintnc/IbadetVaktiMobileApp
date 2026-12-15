@@ -568,9 +568,11 @@
                         <!-- Kaydedilen Ayetlerim Kartı -->
                         <Border StrokeShape="RoundRectangle 16"
                                 Padding="16"
-                                Stroke="#4DFFFFFF"
                                 StrokeThickness="1"
-                                BackgroundColor="#26FFFFFF">
+                                BackgroundColor="{AppThemeBinding Light=#E6FFFFFF, Dark=#26FFFFFF}">
+                            <Border.Stroke>
+                                <SolidColorBrush Color="{AppThemeBinding Light=#26000000, Dark=#4DFFFFFF}" />
+                            </Border.Stroke>
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="KaydedilenlerButonu_Clicked" />
                             </Border.GestureRecognizers>
@@ -579,7 +581,7 @@
                                         WidthRequest="42"
                                         HeightRequest="42"
                                         StrokeShape="RoundRectangle 12"
-                                        BackgroundColor="#3322D3EE"
+                                        BackgroundColor="{AppThemeBinding Light=#0E7490, Dark=#3322D3EE}"
                                         StrokeThickness="0">
                                     <Image Source="kaydet_white.svg"
                                            WidthRequest="20"
@@ -591,15 +593,15 @@
                                     <Label Text="Kaydedilen Ayetlerim"
                                            FontSize="15"
                                            FontAttributes="Bold"
-                                           TextColor="White" />
+                                           TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" />
                                     <Label Text="Favori ayetlerinizi ve notlarınızı görüntüleyin"
                                            FontSize="12"
-                                           TextColor="#B3FFFFFF" />
+                                           TextColor="{AppThemeBinding Light=#475569, Dark=#B3FFFFFF}" />
                                 </VerticalStackLayout>
                                 <Label Grid.Column="2"
                                        Text="›"
                                        FontSize="22"
-                                       TextColor="#A5F3FC"
+                                       TextColor="{AppThemeBinding Light=#0E7490, Dark=#A5F3FC}"
                                        VerticalOptions="Center" />
                             </Grid>
                         </Border>
@@ -607,34 +609,36 @@
                         <!-- Aktif Meal Seçimi Kartı -->
                         <Border StrokeShape="RoundRectangle 16"
                                 Padding="16"
-                                Stroke="#4DFFFFFF"
                                 StrokeThickness="1"
-                                BackgroundColor="#26FFFFFF">
+                                BackgroundColor="{AppThemeBinding Light=#E6FFFFFF, Dark=#26FFFFFF}">
+                            <Border.Stroke>
+                                <SolidColorBrush Color="{AppThemeBinding Light=#26000000, Dark=#4DFFFFFF}" />
+                            </Border.Stroke>
                             <VerticalStackLayout Spacing="10">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <Label Grid.Column="0"
                                            Text="Aktif Meal"
                                            FontSize="15"
                                            FontAttributes="Bold"
-                                           TextColor="White"
+                                           TextColor="{AppThemeBinding Light=#0F172A, Dark=White}"
                                            VerticalOptions="Center" />
                                     <Label Grid.Column="1"
                                            x:Name="AktifMealTabLabel"
                                            Text="Diyanet İşleri"
                                            FontSize="12"
                                            FontAttributes="Bold"
-                                           TextColor="#67E8F9"
+                                           TextColor="{AppThemeBinding Light=#0E7490, Dark=#67E8F9}"
                                            VerticalOptions="Center" />
                                 </Grid>
                                 <Label Text="Sureleri okurken görüntülenecek Türkçe meali seçebilirsiniz."
                                        FontSize="12"
-                                       TextColor="#B3FFFFFF" />
+                                       TextColor="{AppThemeBinding Light=#475569, Dark=#B3FFFFFF}" />
                                 <Button Text="Meal Değiştir"
                                         Clicked="MealAyarlar_Clicked"
-                                        BackgroundColor="#3322D3EE"
-                                        BorderColor="#6622D3EE"
+                                        BackgroundColor="{AppThemeBinding Light=#1A0E7490, Dark=#3322D3EE}"
+                                        BorderColor="{AppThemeBinding Light=#4D0E7490, Dark=#6622D3EE}"
                                         BorderWidth="1"
-                                        TextColor="#A5F3FC"
+                                        TextColor="{AppThemeBinding Light=#0E7490, Dark=#A5F3FC}"
                                         FontAttributes="Bold"
                                         CornerRadius="12"
                                         HeightRequest="42" />
@@ -644,9 +648,11 @@
                         <!-- Mushaf Okuma Modu Kartı -->
                         <Border StrokeShape="RoundRectangle 16"
                                 Padding="16"
-                                Stroke="#4DFFFFFF"
                                 StrokeThickness="1"
-                                BackgroundColor="#26FFFFFF">
+                                BackgroundColor="{AppThemeBinding Light=#E6FFFFFF, Dark=#26FFFFFF}">
+                            <Border.Stroke>
+                                <SolidColorBrush Color="{AppThemeBinding Light=#26000000, Dark=#4DFFFFFF}" />
+                            </Border.Stroke>
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="MushafAc_Clicked" />
                             </Border.GestureRecognizers>
@@ -655,10 +661,10 @@
                                     <Label Text="Arapça Mushaf Görünümü"
                                            FontSize="15"
                                            FontAttributes="Bold"
-                                           TextColor="White" />
+                                           TextColor="{AppThemeBinding Light=#0F172A, Dark=White}" />
                                     <Label Text="Sayfa düzeninde Kur'an-ı Kerim okuyun"
                                            FontSize="12"
-                                           TextColor="#B3FFFFFF" />
+                                           TextColor="{AppThemeBinding Light=#475569, Dark=#B3FFFFFF}" />
                                 </VerticalStackLayout>
                                 <Border Grid.Column="1"
                                         StrokeShape="RoundRectangle 10"
