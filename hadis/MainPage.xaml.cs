@@ -15,7 +15,8 @@ namespace hadis
     {
         private readonly MainPageViewModel _viewModel;
         private readonly IServiceProvider _serviceProvider;
-        private string _currentImageName;
+        private (string Theme, CustomTheme? Custom, bool Bright, AppTheme Requested)? _appliedTheme;
+        private (string City, string District, string Json)? _cityListKey;
         private bool _isDataLoaded = false;
         private string _lastLocationKey = "";
         private List<AddedCity> _additionalCities = new();
@@ -31,8 +32,7 @@ namespace hadis
             _serviceProvider = serviceProvider;
             BindingContext = viewModel;
 
-            // İlk yüklemeleri SYNCHRONOUS olarak yap (Flicker önlemek için)
-            InitializeBackgroundSync();
+            _viewModel.BackgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay, applyBarColors: false);
 
             // Widget güncelleme event'ını dinle
 #if ANDROID
@@ -41,9 +41,6 @@ namespace hadis
             // Konum hatasında şehir seçim sayfasına yönlendir
             _viewModel.NavigateToSehirSecim += OnNavigateToSehirSecim;
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-            
-            // Başlangıçta indicator kontrolü yapalım
-            UpdatePageIndicator();
         }
 
         private int _lastHighlightedPrayerIndex = -2;
@@ -62,6 +59,7 @@ namespace hadis
             if (!force && activeIndex == _lastHighlightedPrayerIndex)
                 return;
 
+            int previousIndex = _lastHighlightedPrayerIndex;
             _lastHighlightedPrayerIndex = activeIndex;
 
             (Border Card, Label Title, Microsoft.Maui.Controls.Shapes.Ellipse Dot)[] cards =
@@ -74,11 +72,13 @@ namespace hadis
                 (YatsiFrame, yatsıyazı, YatsiDot)
             ];
 
-            string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
-            bool isCustomTheme = savedTheme == AppConstants.THEME_CUSTOM;
+            bool isCustomTheme = _appliedTheme?.Theme == AppConstants.THEME_CUSTOM;
 
             for (int i = 0; i < cards.Length; i++)
             {
+                if (!force && i != previousIndex && i != activeIndex)
+                    continue;
+
                 bool isActive = i == activeIndex;
                 var (card, title, dot) = cards[i];
 
@@ -137,40 +137,13 @@ namespace hadis
             });
         }
 
-        private void InitializeBackgroundSync()
-        {
-            try
-            {
-                string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
-
-                if (savedTheme == AppConstants.THEME_SYSTEM || savedTheme.StartsWith("Main"))
-                {
-                    var now = DateTime.Now;
-                    var info = TimeBasedBackgroundConfig.GetBackgroundForTime(now.Hour, now.Minute);
-                    BackgroundImage.Source = info.Image;
-                    _currentImageName = info.Image;
-                    _viewModel.StatusBarService.SetStatusBarColor(info.StatusBarColor);
-                }
-
-                SetTimeBasedBackground();
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Init Background Error: {ex.Message}");
-                SetTimeBasedBackground();
-            }
-        }
-
         protected override async void OnAppearing()
         {
             base.OnAppearing();
 
-
             try
             {
-                // Tema ve arkaplan: hızlı, her gezişte yapılır
                 ApplyTheme();
-                SetTimeBasedBackground();
 
                 // Connectivity event her OnAppearing'de bağlanır
                 Connectivity.ConnectivityChanged += Connectivity_ConnectivityChanged;
@@ -230,8 +203,6 @@ namespace hadis
                 }
 
                 RefreshAdditionalCities();
-
-                // Animasyonları başlat
 
                 if (!_updateCheckTriggered)
                 {
@@ -375,19 +346,37 @@ namespace hadis
         // TEMA / ARKAPLAN (UI element referansı gerektiren kod)
         // ============================================================
 
-        private void SetTimeBasedBackground()
+        private void ApplyTheme()
         {
-            string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
+            var (theme, custom, isBright) = _viewModel.BackgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay);
+            var key = (theme, custom, isBright, Application.Current?.RequestedTheme ?? AppTheme.Unspecified);
+            if (_appliedTheme == key) return;
 
-            var result = _viewModel.BackgroundService.SetTimeBasedBackground(BackgroundImage, BackgroundOverlay, savedTheme, _currentImageName);
-
-            bool isBright = result.IsBright;
-            if (!string.IsNullOrEmpty(result.ImageName))
+            if (theme == AppConstants.THEME_CUSTOM)
             {
-                _currentImageName = result.ImageName;
+                _viewModel.ThemeService.ApplyCustomTheme(custom,
+                    MainCountdownFrame, namazismi, kalan, Konum,
+                    ImsakFrame, imsakyazı, imsakvakit,
+                    GunesFrame, gunesyazı, gunesvakit,
+                    OgleFrame, ogleyazı, oglevakit,
+                    IkindiFrame, ikindiyazı, ikindivakit,
+                    AksamFrame, aksamyazı, aksamvakit,
+                    YatsiFrame, yatsıyazı, yatsıvakit,
+                    AyetFrame, gununayeti);
             }
-
-            if (savedTheme != AppConstants.THEME_CUSTOM && savedTheme != "PitchBlack")
+            else if (theme == "PitchBlack")
+            {
+                _viewModel.ThemeService.ResetToDefaultStyles(
+                    MainCountdownFrame, namazismi, kalan, Konum,
+                    ImsakFrame, imsakyazı, imsakvakit,
+                    GunesFrame, gunesyazı, gunesvakit,
+                    OgleFrame, ogleyazı, oglevakit,
+                    IkindiFrame, ikindiyazı, ikindivakit,
+                    AksamFrame, aksamyazı, aksamvakit,
+                    YatsiFrame, yatsıyazı, yatsıvakit,
+                    AyetFrame, gununayeti);
+            }
+            else
             {
                 _viewModel.ThemeService.ApplyAdaptiveGlassTheme(isBright,
                     MainCountdownFrame, namazismi, kalan, Konum,
@@ -400,58 +389,9 @@ namespace hadis
                     AyetFrame, gununayeti);
             }
 
+            _appliedTheme = key;
             UpdateActivePrayerCardHighlight(force: true);
         }
-
-        private void ApplyTheme()
-        {
-            string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
-
-            if (savedTheme != AppConstants.THEME_CUSTOM)
-            {
-                _viewModel.ThemeService.ResetToDefaultStyles(
-                    MainCountdownFrame, namazismi, kalan, Konum,
-                    ImsakFrame, imsakyazı, imsakvakit,
-                    GunesFrame, gunesyazı, gunesvakit,
-                    OgleFrame, ogleyazı, oglevakit,
-                    IkindiFrame, ikindiyazı, ikindivakit,
-                    AksamFrame, aksamyazı, aksamvakit,
-                    YatsiFrame, yatsıyazı, yatsıvakit,
-                    AyetFrame, gununayeti);
-                UpdateActivePrayerCardHighlight(force: true);
-                return;
-            }
-
-            _viewModel.ThemeService.ApplyCustomTheme(
-                MainCountdownFrame, namazismi, kalan, Konum,
-                ImsakFrame, imsakyazı, imsakvakit,
-                GunesFrame, gunesyazı, gunesvakit,
-                OgleFrame, ogleyazı, oglevakit,
-                IkindiFrame, ikindiyazı, ikindivakit,
-                AksamFrame, aksamyazı, aksamvakit,
-                YatsiFrame, yatsıyazı, yatsıvakit,
-                AyetFrame, gununayeti);
-
-            string customThemeJson = Preferences.Default.Get(AppConstants.PREF_CUSTOM_THEME, string.Empty);
-            if (!string.IsNullOrEmpty(customThemeJson))
-            {
-                try
-                {
-                    var theme = JsonSerializer.Deserialize<CustomTheme>(customThemeJson);
-                    if (theme != null && !string.IsNullOrEmpty(theme.BackgroundImage))
-                    {
-                        _viewModel.BackgroundService.ApplyCustomBackground(BackgroundImage, BackgroundOverlay, theme.BackgroundImage);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"❌ Custom tema arkaplan hatası: {ex.Message}");
-                }
-            }
-
-            UpdateActivePrayerCardHighlight(force: true);
-        }
-
 
         // ============================================================
         // EVENT HANDLERS (Navigation)
@@ -662,6 +602,9 @@ namespace hadis
                 var currentIlce = Preferences.Default.Get("ManuelIlce", "");
 
                 var json = Preferences.Default.Get(AppConstants.PREF_ADDED_CITIES, string.Empty);
+                var key = (currentSehir, currentIlce, json);
+                if (_cityListKey == key) return;
+
                 var allCities = string.IsNullOrWhiteSpace(json)
                     ? new List<AddedCity>()
                     : JsonSerializer.Deserialize<List<AddedCity>>(json) ?? new List<AddedCity>();
@@ -678,9 +621,11 @@ namespace hadis
                 }
                 
                 UpdatePageIndicator();
+                _cityListKey = key;
             }
             catch
             {
+                _cityListKey = null;
                 _additionalCities = new List<AddedCity>();
                 _activeAdditionalCityIndex = -1;
                 UpdatePageIndicator();

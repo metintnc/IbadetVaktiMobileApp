@@ -1,10 +1,8 @@
 using System;
 using System.Globalization;
-using System.Text.Json;
 using System.Threading.Tasks;
 using hadis.Services;
 using hadis.Helpers;
-using hadis.Models;
 using Microsoft.Maui.ApplicationModel;
 
 namespace hadis
@@ -12,17 +10,16 @@ namespace hadis
     public partial class kible : ContentPage
     {
         private readonly Pusula compass;
-        private readonly StatusBarService _statusBarService;
-        private readonly TabBarService _tabBarService;
         private readonly BackgroundService _backgroundService;
         private readonly INativeCompassService _nativeCompassService;
-        private readonly IImageService _imageService;
 
         // State flags
+        private CancellationTokenSource? _appearance;
         private bool _isCompassRunning;
-        private CompassAccuracy _currentAccuracy = CompassAccuracy.Unreliable;
+        private int _displayAngle = -1;
+        private bool? _aligned;
+        private bool _showCheckmark;
         private Action? _onPermissionConfirm;
-        private string? _currentImageName;
 
         private static readonly CultureInfo TurkishCulture = new("tr-TR");
         private static readonly Color EmeraldColor = Color.FromArgb("#34D399");
@@ -35,76 +32,36 @@ namespace hadis
         private static readonly Color AmberStrokeColor = Color.FromArgb("#4DF59E0B");
 
         public kible(
-            StatusBarService statusBarService,
-            TabBarService tabBarService,
             BackgroundService backgroundService,
-            INativeCompassService nativeCompassService,
-            IImageService imageService)
+            INativeCompassService nativeCompassService)
         {
             InitializeComponent();
+            CompassBarTicks.Drawable = new CompassTicks();
             compass = new Pusula();
             compass.KonumBilgisiGuncellendi += OnCompassLocationUpdated;
 
-            _statusBarService = statusBarService;
-            _tabBarService = tabBarService;
             _backgroundService = backgroundService;
             _nativeCompassService = nativeCompassService;
-            _imageService = imageService;
 
-            InitializeBackgroundSync();
+            _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay, applyBarColors: false);
         }
 
-        private void InitializeBackgroundSync()
+        // Tek yüzey, eskisiyle aynı 17 çizgi ve 18 birim aralık. Hareket sadece TranslationX ile.
+        private sealed class CompassTicks : IDrawable
         {
-            try
-            {
-                string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
+            private static readonly Color TickColor = Colors.White.WithAlpha(0.45f);
 
-                if (savedTheme == AppConstants.THEME_SYSTEM || savedTheme.StartsWith("Main"))
+            public void Draw(ICanvas canvas, RectF dirtyRect)
+            {
+                canvas.FillColor = TickColor;
+                float x = (dirtyRect.Width - 307f) / 2;
+                for (int i = 0; i < 17; i++)
                 {
-                    var now = DateTime.Now;
-                    var info = TimeBasedBackgroundConfig.GetBackgroundForTime(now.Hour, now.Minute);
-                    BackgroundImage.Source = info.Image;
-                    _currentImageName = info.Image;
+                    float width = i % 4 == 2 ? 1.5f : 1f;
+                    float height = (i % 4) switch { 0 => 10, 2 => 14, _ => 6 };
+                    canvas.FillRectangle(x, (dirtyRect.Height - height) / 2, width, height);
+                    x += width + 18;
                 }
-
-                ApplyTimeBasedBackground();
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Kible Init Background Error: {ex.Message}");
-            }
-        }
-
-        private void ApplyTimeBasedBackground()
-        {
-            string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
-
-            if (savedTheme == AppConstants.THEME_CUSTOM)
-            {
-                string customThemeJson = Preferences.Default.Get(AppConstants.PREF_CUSTOM_THEME, string.Empty);
-                if (!string.IsNullOrEmpty(customThemeJson))
-                {
-                    try
-                    {
-                        var theme = JsonSerializer.Deserialize<CustomTheme>(customThemeJson);
-                        if (theme != null && !string.IsNullOrEmpty(theme.BackgroundImage))
-                        {
-                            _backgroundService.ApplyCustomBackground(BackgroundImage, BackgroundOverlay, theme.BackgroundImage);
-                            return;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"Kible Custom Tema Hatası: {ex.Message}");
-                    }
-                }
-            }
-
-            var result = _backgroundService.SetTimeBasedBackground(BackgroundImage, BackgroundOverlay, savedTheme, _currentImageName);
-            if (!string.IsNullOrEmpty(result.ImageName))
-            {
-                _currentImageName = result.ImageName;
             }
         }
 
@@ -123,10 +80,11 @@ namespace hadis
         protected override async void OnAppearing()
         {
             base.OnAppearing();
+            _appearance ??= new CancellationTokenSource();
 
             try
             {
-                ApplyTimeBasedBackground();
+                _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay);
                 UpdateLocationDisplayFromPreferences();
 
                 // Hide calibration warning on entry; it will appear only if compass reports low accuracy
@@ -206,7 +164,10 @@ namespace hadis
 
         private async Task CheckAndStartCompass()
         {
+            if (_appearance == null) return;
+            var token = _appearance.Token;
             var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+            if (token.IsCancellationRequested) return;
 
             if (status != PermissionStatus.Granted)
             {
@@ -227,11 +188,11 @@ namespace hadis
                 DirectionHintBorder.IsVisible = true;
                 CompassBarContainer.IsVisible = true;
 
-                StartCompassLogic();
+                await StartCompassLogic(token);
             }
         }
 
-        private void StartCompassLogic()
+        private async Task StartCompassLogic(CancellationToken token)
         {
             // Guard: Zaten çalışıyorsa tekrar başlatma
             if (_isCompassRunning) return;
@@ -239,28 +200,19 @@ namespace hadis
             _nativeCompassService.AccuracyChanged += OnCompassAccuracyChanged;
             _nativeCompassService.Start();
 
-            Task.Run(async () =>
-            {
-                bool success = await compass.KontrolEt();
-                MainThread.BeginInvokeOnMainThread(() =>
-                {
-                    if (success)
-                    {
-                        compass.AciDegisti += KibleOkunuDondur;
-                    }
-                    else
-                    {
-                        ShowPermissionOverlay(
-                            "Konum Alınamadı",
-                            "Konum bilgisi alınamadı. Lütfen cihazınızın konum (GPS) özelliğinin açık olduğundan emin olun.",
-                            "Tamam",
-                            () => { },
-                            "");
-                    }
-                });
-            });
-
             _isCompassRunning = true;
+            bool success = await compass.KontrolEt(token);
+            if (token.IsCancellationRequested) return;
+
+            if (success)
+                compass.AciDegisti += KibleOkunuDondur;
+            else
+                ShowPermissionOverlay(
+                    "Konum Alınamadı",
+                    "Konum bilgisi alınamadı. Lütfen cihazınızın konum (GPS) özelliğinin açık olduğundan emin olun.",
+                    "Tamam",
+                    () => { },
+                    "");
         }
 
         private void StopCompassLogic()
@@ -345,10 +297,9 @@ namespace hadis
 
         private void OnCompassAccuracyChanged(CompassAccuracy accuracy)
         {
-            _currentAccuracy = accuracy;
-
             MainThread.BeginInvokeOnMainThread(async () =>
             {
+                if (_appearance == null) return;
                 UpdateAccuracyBadge(accuracy);
 
                 bool shouldBeVisible = (accuracy != CompassAccuracy.High);
@@ -403,6 +354,9 @@ namespace hadis
         protected override void OnDisappearing()
         {
             base.OnDisappearing();
+            _appearance?.Cancel();
+            _appearance?.Dispose();
+            _appearance = null;
             StopCompassLogic();
         }
 
@@ -410,57 +364,34 @@ namespace hadis
         {
             MainThread.BeginInvokeOnMainThread(() =>
             {
-                // Optimize edilmiş smooth rotation
+                if (!_isCompassRunning) return;
                 kibleoku.SmoothRotateTo(gelenaci, 100);
+                UpdateHorizontalCompassBar(gelenaci);
 
                 double rawAngle = (360 - (gelenaci % 360)) % 360;
                 int displayAngle = (int)Math.Round(rawAngle);
 
                 if (displayAngle == 360) displayAngle = 0;
+                if (displayAngle == _displayAngle) return;
+                _displayAngle = displayAngle;
 
                 int diff = displayAngle <= 180 ? displayAngle : 360 - displayAngle;
                 AciDegeri.Text = $"{displayAngle}°";
 
-                // Yatay oyun tarzı kıble çubuğunu güncelle
-                UpdateHorizontalCompassBar(gelenaci, diff);
+                DirectionHintLabel.Text = diff <= 3 ? "KIBLE YÖNÜNDESİNİZ"
+                    : displayAngle <= 180 ? $"{diff}° SOLA DÖNÜN" : $"{diff}° SAĞA DÖNÜN";
+                UpdateAlignmentColors(diff <= 3);
 
-                if (diff <= 3)
+                bool showCheckmark = diff <= 5;
+                if (showCheckmark != _showCheckmark)
                 {
-                    AciDegeri.TextColor = EmeraldColor;
-                    DirectionHintLabel.Text = "KIBLE YÖNÜNDESİNİZ";
-                    DirectionHintLabel.TextColor = EmeraldLightColor;
-                    DirectionHintBorder.BackgroundColor = EmeraldBgColor;
-                    DirectionHintBorder.Stroke = EmeraldStrokeColor;
-                }
-                else
-                {
-                    AciDegeri.TextColor = Colors.White;
-                    DirectionHintLabel.Text = displayAngle <= 180
-                        ? $"{diff}° SOLA DÖNÜN"
-                        : $"{diff}° SAĞA DÖNÜN";
-                    DirectionHintLabel.TextColor = AmberLightColor;
-                    DirectionHintBorder.BackgroundColor = AmberBgColor;
-                    DirectionHintBorder.Stroke = AmberStrokeColor;
-                }
-
-                if (diff <= 5 && QiblaCheckmark != null)
-                {
-                    if (QiblaCheckmark.Opacity == 0)
-                    {
-                        QiblaCheckmark.FadeTo(1, 200);
-                    }
-                }
-                else if (QiblaCheckmark != null)
-                {
-                    if (QiblaCheckmark.Opacity > 0)
-                    {
-                        QiblaCheckmark.FadeTo(0, 200);
-                    }
+                    _showCheckmark = showCheckmark;
+                    _ = QiblaCheckmark.FadeToAsync(showCheckmark ? 1 : 0, 200);
                 }
             });
         }
 
-        private void UpdateHorizontalCompassBar(double gelenaci, int diff)
+        private void UpdateHorizontalCompassBar(double gelenaci)
         {
             // gelenaci: 0..360 (Kıble sağdaysa 0..180, soldaysa 180..360)
             double normalized = ((gelenaci % 360) + 360) % 360;
@@ -479,10 +410,21 @@ namespace hadis
             CompassBarTicks.TranslationX = -tickOffset;
 
             // 90° dışındaysa kenar yön oklarını göster
-            QiblaBarArrowLeft.IsVisible = signedAngle < -90;
-            QiblaBarArrowRight.IsVisible = signedAngle > 90;
+            if (QiblaBarArrowLeft.IsVisible != (signedAngle < -90))
+                QiblaBarArrowLeft.IsVisible = signedAngle < -90;
+            if (QiblaBarArrowRight.IsVisible != (signedAngle > 90))
+                QiblaBarArrowRight.IsVisible = signedAngle > 90;
+        }
 
-            bool isAligned = diff <= 3;
+        private void UpdateAlignmentColors(bool isAligned)
+        {
+            if (_aligned == isAligned) return;
+            _aligned = isAligned;
+
+            AciDegeri.TextColor = isAligned ? EmeraldColor : Colors.White;
+            DirectionHintLabel.TextColor = isAligned ? EmeraldLightColor : AmberLightColor;
+            DirectionHintBorder.BackgroundColor = isAligned ? EmeraldBgColor : AmberBgColor;
+            DirectionHintBorder.Stroke = isAligned ? EmeraldStrokeColor : AmberStrokeColor;
             if (isAligned)
             {
                 QiblaBarMarker.Stroke = EmeraldColor;

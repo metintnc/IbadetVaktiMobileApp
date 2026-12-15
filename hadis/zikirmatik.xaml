@@ -123,7 +123,7 @@
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Tapped="ZikirSec_Clicked" />
                         </Border.GestureRecognizers>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="8,*,Auto" ColumnSpacing="8">
                             <Ellipse Grid.Column="0"
                                      WidthRequest="8"
                                      HeightRequest="8"

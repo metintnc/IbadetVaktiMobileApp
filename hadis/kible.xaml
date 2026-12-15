@@ -55,18 +55,18 @@
                             <Shadow Brush="Black" Offset="0,2" Radius="6" Opacity="0.45" />
                         </Label.Shadow>
                     </Label>
-                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                    <Grid ColumnDefinitions="8,*" ColumnSpacing="6" VerticalOptions="Center">
                         <Ellipse WidthRequest="8"
                                  HeightRequest="8"
                                  Fill="#34D399"
                                  VerticalOptions="Center" />
-                        <Label x:Name="LocationBearingLabel"
+                        <Label x:Name="LocationBearingLabel" Grid.Column="1"
                                Text="Konum hesaplanıyor..."
                                FontSize="12"
                                TextColor="#CCFFFFFF"
                                VerticalOptions="Center"
                                LineBreakMode="TailTruncation" />
-                    </HorizontalStackLayout>
+                    </Grid>
                 </VerticalStackLayout>
 
                 <!-- Doğruluk Rozeti (Glass Pill) -->
@@ -185,29 +185,12 @@
                                  HorizontalOptions="Fill"
                                  Margin="16,0" />
 
-                        <HorizontalStackLayout x:Name="CompassBarTicks"
-                                               HorizontalOptions="Center"
-                                               VerticalOptions="Center"
-                                               Spacing="18"
-                                               Opacity="0.45">
-                            <BoxView WidthRequest="1" HeightRequest="10" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1.5" HeightRequest="14" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="10" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1.5" HeightRequest="14" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="10" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1.5" HeightRequest="14" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="10" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1.5" HeightRequest="14" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="6" Color="White" VerticalOptions="Center" />
-                            <BoxView WidthRequest="1" HeightRequest="10" Color="White" VerticalOptions="Center" />
-                        </HorizontalStackLayout>
+                        <GraphicsView x:Name="CompassBarTicks"
+                                      WidthRequest="307"
+                                      HeightRequest="14"
+                                      HorizontalOptions="Center"
+                                      VerticalOptions="Center"
+                                      InputTransparent="True" />
 
                         <!-- Merkez Nişangah Çizgisi (Kullanıcının Baktığı Yön) -->
                         <Grid HorizontalOptions="Center" VerticalOptions="Fill" WidthRequest="18">
@@ -275,7 +258,7 @@
                     <Border.Shadow>
                         <Shadow Brush="Black" Offset="0,6" Radius="18" Opacity="0.35" />
                     </Border.Shadow>
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="38,*" ColumnSpacing="12">
                         <Border Grid.Column="0"
                                 WidthRequest="38"
                                 HeightRequest="38"
@@ -309,18 +292,18 @@
                         Stroke="#38FFFFFF"
                         BackgroundColor="#26FFFFFF"
                         Padding="12,9">
-                    <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalOptions="Center">
                         <Label Text="ⓘ"
                                FontSize="14"
                                FontAttributes="Bold"
                                TextColor="#FCD34D"
                                VerticalOptions="Center" />
-                        <Label Text="Hassasiyet için telefonunuzu havada 8 çizerek çeviriniz."
+                        <Label Grid.Column="1" Text="Hassasiyet için telefonunuzu havada 8 çizerek çeviriniz."
                                FontSize="11"
                                TextColor="#CCFFFFFF"
                                VerticalOptions="Center"
                                LineBreakMode="WordWrap" />
-                    </HorizontalStackLayout>
+                    </Grid>
                 </Border>
             </VerticalStackLayout>
 

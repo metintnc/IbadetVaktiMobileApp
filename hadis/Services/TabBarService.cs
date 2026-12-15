@@ -1,99 +1,44 @@
 ﻿namespace hadis.Services
 {
-    /// <summary>
-    /// TabBar renk yönetimi servisi
-    /// </summary>
     public class TabBarService
     {
-        // Sık kullanılan renkler için cache
-        private static readonly Dictionary<string, Color> _colorCache = new();
-        private static readonly object _cacheLock = new();
+        private string? _lastHex;
+        private Color? _lastColor;
 
-        /// <summary>
-        /// Hex string'i Color'a çevirir (cache'li)
-        /// </summary>
-        private static Color GetCachedColor(string hexColor)
-        {
-            lock (_cacheLock)
-            {
-                if (!_colorCache.TryGetValue(hexColor, out var color))
-                {
-                    color = Color.FromArgb(hexColor);
-                    _colorCache[hexColor] = color;
-                }
-                return color;
-            }
-        }
-
-        /// <summary>
-        /// TabBar rengini ayarlar (tüm platformlar)
-        /// </summary>
         public void SetTabBarColor(string hexColor)
         {
+            if (!MainThread.IsMainThread)
+            {
+                MainThread.BeginInvokeOnMainThread(() => SetTabBarColor(hexColor));
+                return;
+            }
+
             try
             {
-                if (Application.Current?.MainPage == null)
+                if (_lastColor == null || _lastHex != hexColor)
                 {
-                    System.Diagnostics.Debug.WriteLine("⚠️ MainPage null - TabBar rengi ayarlanamıyor");
-                    return;
+                    _lastColor = Color.FromArgb(hexColor);
+                    _lastHex = hexColor;
                 }
 
-                if (Shell.Current != null)
-                {
-                    // Cache'li renk kullan
-                    var color = GetCachedColor(hexColor);
-                    
-                    Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(() =>
-                    {
-                        try
-                        {
-                            Shell.SetTabBarBackgroundColor(Shell.Current, color);
-                            System.Diagnostics.Debug.WriteLine($"✅ TabBar rengi değiştirildi: {hexColor}");
-                        }
-                        catch (Exception ex)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"❌ TabBar renk ayarlama hatası (Main thread): {ex.Message}");
-                        }
-                    });
-                }
-                else
-                {
-                    System.Diagnostics.Debug.WriteLine("⚠️ Shell.Current null - TabBar rengi ayarlanamıyor");
-                }
+                SetTabBarColor(_lastColor);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"❌ TabBar renk ayarlama hatası: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"TabBar renk ayarlama hatası: {ex.Message}");
             }
         }
 
-        /// <summary>
-        /// TabBar rengini Color ile ayarlar (parsing yok)
-        /// </summary>
         public void SetTabBarColor(Color color)
         {
-            try
+            if (!MainThread.IsMainThread)
             {
-                if (Shell.Current != null)
-                {
-                    Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(() =>
-                    {
-                        try
-                        {
-                            Shell.SetTabBarBackgroundColor(Shell.Current, color);
-                        }
-                        catch (Exception ex)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"❌ TabBar renk ayarlama hatası: {ex.Message}");
-                        }
-                    });
-                }
+                MainThread.BeginInvokeOnMainThread(() => SetTabBarColor(color));
+                return;
             }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"❌ TabBar renk ayarlama hatası: {ex.Message}");
-            }
+
+            if (Shell.Current is { } shell && !color.Equals(Shell.GetTabBarBackgroundColor(shell)))
+                Shell.SetTabBarBackgroundColor(shell, color);
         }
     }
 }
-

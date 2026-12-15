@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using System.Threading.Tasks;
-using hadis.Helpers;
 using hadis.Models;
 using hadis.Services;
 
@@ -17,74 +16,19 @@ namespace hadis
         private string seciliZikir = "Sübhanallah";
         private bool sesDurum = true;
         private const string ZikirHistoryKey = "ZikirHistory";
-        private readonly StatusBarService _statusBarService;
         private readonly BackgroundService _backgroundService;
         private bool _stateRestored = false;
-        private string? _currentImageName;
 
         private static readonly Color CyanLightColor = Color.FromArgb("#67E8F9");
         private static readonly Color EmeraldColor = Color.FromArgb("#34D399");
 
-        public zikirmatik(StatusBarService statusBarService, BackgroundService backgroundService)
+        private CustomTheme? _appliedTheme;
+
+        public zikirmatik(BackgroundService backgroundService)
         {
             InitializeComponent();
-            _statusBarService = statusBarService;
             _backgroundService = backgroundService;
-            InitializeBackgroundSync();
-        }
-
-        private void InitializeBackgroundSync()
-        {
-            try
-            {
-                string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
-
-                if (savedTheme == AppConstants.THEME_SYSTEM || savedTheme.StartsWith("Main"))
-                {
-                    var now = DateTime.Now;
-                    var info = TimeBasedBackgroundConfig.GetBackgroundForTime(now.Hour, now.Minute);
-                    BackgroundImage.Source = info.Image;
-                    _currentImageName = info.Image;
-                }
-
-                ApplyTimeBasedBackground();
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Zikirmatik Init Background Error: {ex.Message}");
-            }
-        }
-
-        private void ApplyTimeBasedBackground()
-        {
-            string savedTheme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
-
-            if (savedTheme == AppConstants.THEME_CUSTOM)
-            {
-                string customThemeJson = Preferences.Default.Get(AppConstants.PREF_CUSTOM_THEME, string.Empty);
-                if (!string.IsNullOrEmpty(customThemeJson))
-                {
-                    try
-                    {
-                        var theme = JsonSerializer.Deserialize<CustomTheme>(customThemeJson);
-                        if (theme != null && !string.IsNullOrEmpty(theme.BackgroundImage))
-                        {
-                            _backgroundService.ApplyCustomBackground(BackgroundImage, BackgroundOverlay, theme.BackgroundImage);
-                            return;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"Zikirmatik Custom Tema Hatası: {ex.Message}");
-                    }
-                }
-            }
-
-            var result = _backgroundService.SetTimeBasedBackground(BackgroundImage, BackgroundOverlay, savedTheme, _currentImageName);
-            if (!string.IsNullOrEmpty(result.ImageName))
-            {
-                _currentImageName = result.ImageName;
-            }
+            _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay, applyBarColors: false);
         }
 
         private void OnHeaderFrameSizeChanged(object sender, EventArgs e)
@@ -103,7 +47,6 @@ namespace hadis
         protected override void OnNavigatedTo(NavigatedToEventArgs args)
         {
             base.OnNavigatedTo(args);
-            ApplyCustomTheme();
 
             if (!_stateRestored)
             {
@@ -151,32 +94,22 @@ namespace hadis
         protected override void OnAppearing()
         {
             base.OnAppearing();
-            ApplyTimeBasedBackground();
-        }
+            var custom = _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay).Custom;
+            if (_appliedTheme == custom) return;
 
-        private void ApplyCustomTheme()
-        {
-            string savedTheme = Preferences.Default.Get("AppTheme", "System");
-            if (savedTheme != "Custom")
+            _appliedTheme = custom;
+            if (custom == null)
             {
                 ResetToDefaultStyles();
                 return;
             }
-            string customThemeJson = Preferences.Default.Get("CustomTheme", string.Empty);
-            if (string.IsNullOrEmpty(customThemeJson))
-            {
-                ResetToDefaultStyles();
-                return;
-            }
+
             try
             {
-                var theme = JsonSerializer.Deserialize<CustomTheme>(customThemeJson);
-                if (theme != null)
-                {
-                    zikirsayisi.TextColor = Color.FromArgb(theme.MainFrameText);
-                    ZikirBaslik.TextColor = Color.FromArgb(theme.MainFrameText);
-                    zikirbutton.Stroke = Color.FromArgb(theme.MainFrameBorder);
-                }
+                var textColor = Color.FromArgb(custom.MainFrameText);
+                zikirsayisi.TextColor = textColor;
+                ZikirBaslik.TextColor = textColor;
+                zikirbutton.Stroke = Color.FromArgb(custom.MainFrameBorder);
             }
             catch (Exception ex)
             {
