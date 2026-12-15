@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:hadis"
              x:Class="hadis.KuranOkumaPage"
              Title="Kur'an-ı Kerim"
              BackgroundColor="#FFF1D1">
@@ -87,28 +88,29 @@
                                        SnapPointsAlignment="Center" />
                 </CarouselView.ItemsLayout>
                 <CarouselView.ItemTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:DataType="local:MushafPageImage">
                         <Grid BackgroundColor="#FFF1D1">
-                            <Image x:Name="PageImage"
+                            <Image Source="{Binding Source}"
                                    Aspect="AspectFit"
-                                   BackgroundColor="#FFF1D1"
-                                   Margin="0">
-                                <Image.Source>
-                                    <UriImageSource Uri="{Binding .}" CachingEnabled="True" CacheValidity="30.00:00:00" />
-                                </Image.Source>
-                            </Image>
+                                   BackgroundColor="#FFF1D1" />
 
-                            <Grid BackgroundColor="#80000000"
-                                  IsVisible="{Binding Source={x:Reference PageImage}, Path=IsLoading}"
-                                  HorizontalOptions="Fill"
-                                  VerticalOptions="Fill">
-                                <ActivityIndicator IsRunning="{Binding Source={x:Reference PageImage}, Path=IsLoading}"
+                            <Grid BackgroundColor="#80000000" IsVisible="{Binding IsLoading}">
+                                <ActivityIndicator IsRunning="{Binding IsLoading}"
                                                    Color="#00BCD4"
                                                    HeightRequest="50"
                                                    WidthRequest="50"
                                                    HorizontalOptions="Center"
                                                    VerticalOptions="Center" />
                             </Grid>
+                            <VerticalStackLayout IsVisible="{Binding HasError}"
+                                                 HorizontalOptions="Center"
+                                                 VerticalOptions="Center"
+                                                 FlowDirection="LeftToRight"
+                                                 Spacing="12">
+                                <Label Text="Sayfa yüklenemedi." TextColor="#2C3E50" />
+                                <Button Text="Tekrar dene" Clicked="OnRetryImageClicked"
+                                        BackgroundColor="#00796B" TextColor="White" />
+                            </VerticalStackLayout>
                         </Grid>
                     </DataTemplate>
                 </CarouselView.ItemTemplate>

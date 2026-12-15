@@ -18,6 +18,15 @@ namespace hadis
         private const string ZikirHistoryKey = "ZikirHistory";
         private readonly BackgroundService _backgroundService;
         private bool _stateRestored = false;
+        private readonly IDispatcherTimer _saveTimer;
+        private Window? _subscribedWindow;
+        private Dictionary<string, Dictionary<string, int>> _history = new();
+        private DateTime _historyDate;
+        private Dictionary<string, int>? _todayCounts;
+        private bool _pendingSave;
+        private bool _animating;
+        private int _lastPercent = -1;
+        private int _lastRemaining = -1;
 
         private static readonly Color CyanLightColor = Color.FromArgb("#67E8F9");
         private static readonly Color EmeraldColor = Color.FromArgb("#34D399");
@@ -26,35 +35,24 @@ namespace hadis
         {
             InitializeComponent();
             _backgroundService = backgroundService;
+            _saveTimer = Dispatcher.CreateTimer();
+            _saveTimer.IsRepeating = false;
+            _saveTimer.Interval = TimeSpan.FromMilliseconds(500);
+            _saveTimer.Tick += (_, _) => FlushCounts();
             _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay, applyBarColors: false);
-        }
-
-        private void OnHeaderFrameSizeChanged(object sender, EventArgs e)
-        {
-            if (sender is Border frame)
-            {
-                double availableWidth = frame.Width - 36;
-                if (availableWidth > 0)
-                {
-                    double progress = Math.Min((double)sayı / (double)hedef, 1.0);
-                    IlerlemeIbresi.WidthRequest = availableWidth * progress;
-                }
-            }
-        }
-
-        protected override void OnNavigatedTo(NavigatedToEventArgs args)
-        {
-            base.OnNavigatedTo(args);
-
-            if (!_stateRestored)
-            {
-                _stateRestored = true;
-                RestorePersistedState();
-            }
         }
 
         private void RestorePersistedState()
         {
+            try
+            {
+                _history = LoadZikirHistory();
+            }
+            catch (JsonException ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+
             sayı = Preferences.Default.Get("sonSayi", 0);
             toplam = Preferences.Default.Get("Toplam", 0);
             hedef = Preferences.Default.Get("ZikirHedef", 100);
@@ -93,6 +91,46 @@ namespace hadis
         {
             base.OnAppearing();
             _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay);
+            if (!_stateRestored)
+            {
+                _stateRestored = true;
+                RestorePersistedState();
+            }
+            if (Window is { } window && _subscribedWindow != window)
+            {
+                _subscribedWindow = window;
+                window.Stopped += OnWindowStopped;
+            }
+        }
+
+        protected override void OnDisappearing()
+        {
+            if (_subscribedWindow != null)
+            {
+                _subscribedWindow.Stopped -= OnWindowStopped;
+                _subscribedWindow = null;
+            }
+            FlushCounts();
+            base.OnDisappearing();
+        }
+
+        private void OnWindowStopped(object? sender, EventArgs e) => FlushCounts();
+
+        private void FlushCounts()
+        {
+            _saveTimer.Stop();
+            if (!_pendingSave) return;
+            try
+            {
+                Preferences.Default.Set("sonSayi", sayı);
+                Preferences.Default.Set("Toplam", toplam);
+                SaveZikirHistory(_history);
+                _pendingSave = false;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private Dictionary<string, Dictionary<string, int>> LoadZikirHistory()
@@ -123,108 +161,103 @@ namespace hadis
 
         private async Task CountZikirAsync()
         {
-            // 1. Görsel animasyonu anında başlat (Fire-and-forget)
-            _ = AnimateButton();
+            sayı++;
+            toplam++;
+            var today = DateTime.Today;
+            if (_todayCounts == null || today != _historyDate)
+            {
+                _historyDate = today;
+                string key = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                if (!_history.TryGetValue(key, out _todayCounts))
+                    _history[key] = _todayCounts = new();
+            }
+            _todayCounts[seciliZikir] = _todayCounts.GetValueOrDefault(seciliZikir) + 1;
+            _pendingSave = true;
+            _saveTimer.Stop();
+            _saveTimer.Start();
 
-            // 2. Titreşim Geri Bildirimi
+            zikirsayisi.Text = sayı.ToString();
+            if (sayı <= hedef) UpdateProgress();
+
+            bool reachedTarget = sayı == hedef;
             if (sesDurum)
+                VibrateAsync(reachedTarget ? 500 : sayı % 33 == 0 ? 150 : 80);
+
+            if (reachedTarget)
+            {
+                _ = CelebrateAchievement();
+                await DisplayAlert("Tebrikler! 🎉", $"{hedef} {seciliZikir} tamamlandı!", "Tamam");
+            }
+            else if (!_animating)
+            {
+                await AnimateButton();
+            }
+        }
+
+        private static void VibrateAsync(int milliseconds)
+        {
+            _ = Task.Run(() =>
             {
                 try
                 {
 #if ANDROID
-                    var vibrator = (Android.OS.Vibrator?)Platform.CurrentActivity?.GetSystemService(Android.Content.Context.VibratorService);
-                    if (vibrator != null && vibrator.HasVibrator)
+                    if (milliseconds == 80 && OperatingSystem.IsAndroidVersionAtLeast(26) &&
+                        Android.App.Application.Context.GetSystemService(Android.Content.Context.VibratorService)
+                            is Android.OS.Vibrator vibrator && vibrator.HasVibrator)
                     {
-                        if (Android.OS.Build.VERSION.SdkInt >= Android.OS.BuildVersionCodes.Q) // Android 10+
-                        {
-                            var effect = Android.OS.VibrationEffect.CreateOneShot(80, Android.OS.VibrationEffect.DefaultAmplitude);
-                            var attributes = new Android.OS.VibrationAttributes.Builder()
-                                .SetUsage((int)Android.OS.VibrationAttributesUsageClass.Alarm)
-                                .Build();
-                            vibrator.Vibrate(effect, attributes);
-                        }
-                        else if (Android.OS.Build.VERSION.SdkInt >= Android.OS.BuildVersionCodes.O) // Android 8+
-                        {
-                            var effect = Android.OS.VibrationEffect.CreateOneShot(80, Android.OS.VibrationEffect.DefaultAmplitude);
-                            var audioAttrs = new Android.Media.AudioAttributes.Builder()
-                                .SetContentType(Android.Media.AudioContentType.Sonification)
-                                .SetUsage(Android.Media.AudioUsageKind.Alarm)
-                                .Build();
-                            vibrator.Vibrate(effect, audioAttrs);
-                        }
-                        else
-                        {
-                            vibrator.Vibrate(80);
-                        }
+                        using var effect = Android.OS.VibrationEffect.CreateOneShot(80, Android.OS.VibrationEffect.DefaultAmplitude);
+                        using var attributes = new Android.Media.AudioAttributes.Builder()
+                            .SetContentType(Android.Media.AudioContentType.Sonification)
+                            .SetUsage(Android.Media.AudioUsageKind.Alarm)
+                            .Build();
+                        vibrator.Vibrate(effect, attributes);
+                        return;
                     }
-                    else
-                    {
-                        Vibration.Default.Vibrate(TimeSpan.FromMilliseconds(80));
-                    }
-#else
-                    Vibration.Default.Vibrate(TimeSpan.FromMilliseconds(80));
 #endif
+                    Vibration.Default.Vibrate(TimeSpan.FromMilliseconds(milliseconds));
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Hata yut
+                    System.Diagnostics.Debug.WriteLine(ex);
                 }
-            }
-
-            // 3. Mantıksal İşlemler
-            sayı++;
-            toplam++;
-            zikirsayisi.Text = sayı.ToString();
-
-            // Verileri kaydet
-            Preferences.Default.Set("sonSayi", sayı);
-            Preferences.Default.Set("Toplam", toplam);
-
-            // Geçmişi güncelle
-            var history = LoadZikirHistory();
-            string today = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            if (!history.ContainsKey(today)) history[today] = new Dictionary<string, int>();
-            if (!history[today].ContainsKey(seciliZikir)) history[today][seciliZikir] = 0;
-            history[today][seciliZikir]++;
-            SaveZikirHistory(history);
-
-            UpdateProgress();
-
-            // 4. Hedef Kontrolü (Ekstra uzun titreşim/uyarı)
-            if (sayı == hedef)
-            {
-                _ = CelebrateAchievement();
-
-                if (sesDurum)
-                {
-                    try { Vibration.Default.Vibrate(TimeSpan.FromMilliseconds(500)); } catch { }
-                }
-
-                await DisplayAlert("Tebrikler! 🎉", $"{hedef} {seciliZikir} tamamlandı!", "Tamam");
-            }
-            else if (sayı % 33 == 0 && sesDurum)
-            {
-                try { Vibration.Default.Vibrate(TimeSpan.FromMilliseconds(150)); } catch { }
-            }
+            });
         }
 
         private async Task AnimateButton()
         {
-            await zikirbutton.ScaleTo(0.95, 50, Easing.CubicOut);
-            await zikirbutton.ScaleTo(1.0, 100, Easing.SpringOut);
+            _animating = true;
+            try
+            {
+                if (!await zikirbutton.ScaleTo(0.95, 50, Easing.CubicOut))
+                    await zikirbutton.ScaleTo(1.0, 100, Easing.SpringOut);
+            }
+            finally
+            {
+                _animating = false;
+            }
         }
 
         private void UpdateProgress()
         {
-            double progress = Math.Min((double)sayı / (double)hedef, 1.0);
-            IlerlemeBar.Progress = progress;
-            double availableWidth = HeaderFrame.Width > 0 ? HeaderFrame.Width - 36 : 300;
-            IlerlemeIbresi.WidthRequest = availableWidth * progress;
+            double progress = Math.Min((double)sayı / hedef, 1.0);
+            if (IlerlemeIbresi.ScaleX != progress)
+                IlerlemeIbresi.ScaleX = progress;
+
             int yuzde = (int)(progress * 100);
+            if (_lastPercent != yuzde)
+            {
+                if (_lastPercent < 0 || (_lastPercent == 100) != (yuzde == 100))
+                    IlerlemeYuzdeLabel.TextColor = yuzde == 100 ? EmeraldColor : CyanLightColor;
+                _lastPercent = yuzde;
+                IlerlemeYuzdeLabel.Text = $"İlerleme: %{yuzde}";
+            }
+
             int kalan = Math.Max(0, hedef - sayı);
-            IlerlemeYuzdeLabel.Text = $"İlerleme: %{yuzde}";
-            KalanLabel.Text = $"Kalan: {kalan}";
-            IlerlemeYuzdeLabel.TextColor = progress >= 1.0 ? EmeraldColor : CyanLightColor;
+            if (_lastRemaining != kalan)
+            {
+                _lastRemaining = kalan;
+                KalanLabel.Text = $"Kalan: {kalan}";
+            }
         }
 
         private async Task CelebrateAchievement()
@@ -249,20 +282,10 @@ namespace hadis
 
             sayı = 0;
             zikirsayisi.Text = sayı.ToString();
-            Preferences.Default.Set("sonSayi", sayı);
+            _pendingSave = true;
+            FlushCounts();
             UpdateProgress();
-
-            if (sesDurum)
-            {
-                try
-                {
-                    Vibration.Default.Vibrate(TimeSpan.FromMilliseconds(100));
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine(ex.ToString());
-                }
-            }
+            if (sesDurum) VibrateAsync(100);
         }
 
         private void HedefAyarla_Clicked(object sender, EventArgs e)
@@ -418,17 +441,14 @@ namespace hadis
             UpdateVibrationUI();
             Preferences.Default.Set("SesDurum", sesDurum);
 
-            try
-            {
-                Vibration.Default.Vibrate(TimeSpan.FromMilliseconds(50));
-            }
-            catch { }
+            VibrateAsync(50);
         }
 
         private async void Istatistik_Clicked(object sender, EventArgs e)
         {
             try
             {
+                FlushCounts();
                 await NavigationGuard.PushAsync(Navigation, () => new IstatistikPage());
             }
             catch (Exception ex)

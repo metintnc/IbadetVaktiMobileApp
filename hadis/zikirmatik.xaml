@@ -50,8 +50,7 @@
                     StrokeThickness="1"
                     Stroke="#26FFFFFF"
                     BackgroundColor="#850F172A"
-                    Padding="16,14"
-                    SizeChanged="OnHeaderFrameSizeChanged">
+                    Padding="16,14">
                 <Border.Shadow>
                     <Shadow Brush="Black" Offset="0,8" Radius="20" Opacity="0.35" />
                 </Border.Shadow>
@@ -173,8 +172,9 @@
                                 BackgroundColor="#66000000"
                                 Padding="2">
                             <BoxView x:Name="IlerlemeIbresi"
-                                     WidthRequest="0"
-                                     HorizontalOptions="Start"
+                                     AnchorX="0"
+                                     ScaleX="0"
+                                     HorizontalOptions="Fill"
                                      CornerRadius="4">
                                 <BoxView.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -270,10 +270,6 @@
                                     Margin="10"
                                     BackgroundColor="Transparent"
                                     InputTransparent="True" />
-
-                            <ProgressBar x:Name="IlerlemeBar"
-                                         Progress="0"
-                                         IsVisible="False" />
 
                             <VerticalStackLayout Spacing="4"
                                                HorizontalOptions="Center"

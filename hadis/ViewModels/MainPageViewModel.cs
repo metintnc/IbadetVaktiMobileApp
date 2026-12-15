@@ -24,6 +24,7 @@ namespace hadis.ViewModels
         private bool _refreshingDay;
         private bool _prefetchDone;
         private bool _disposed;
+        private int? _lastColoredPrayer;
 
         // --- Observable Properties: Geri SayÄ±m ---
         [ObservableProperty]
@@ -154,8 +155,7 @@ namespace hadis.ViewModels
         public void ResumeCountdown(bool reloadingPrimary)
         {
             if (_disposed) return;
-            _timer.Stop();
-            _timer.Start();
+            if (!_timer.IsRunning) _timer.Start();
             _nextRefreshAttempt = default;
             UpdateCountdown(allowRefresh: !reloadingPrimary);
         }
@@ -912,6 +912,8 @@ namespace hadis.ViewModels
 
         private void UpdatePrayerTimeColors(int activeIndex)
         {
+            if (_lastColoredPrayer == activeIndex) return;
+            _lastColoredPrayer = activeIndex;
             int previousIndex = activeIndex > 0 ? activeIndex - 1 : 5;
 
             ImsakVakitColor = previousIndex == 0 ? Colors.Silver : Colors.White;
@@ -1021,6 +1023,7 @@ namespace hadis.ViewModels
             AksamVakit = "+";
             YatsiVakit = "+";
 
+            _lastColoredPrayer = null;
             ImsakVakitColor = Colors.White;
             GunesVakitColor = Colors.White;
             OgleVakitColor = Colors.White;
