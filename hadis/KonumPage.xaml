@@ -99,7 +99,7 @@
 
             <CollectionView.EmptyView>
                 <VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="15" Margin="0,50,0,0">
-                    <Image Source="location_off.svg" WidthRequest="64" HeightRequest="64" Opacity="0.5" />
+                    <Label Text="📍" FontSize="48" HorizontalOptions="Center" Opacity="0.5" />
                     <Label Text="Kayıtlı konum bulunamadı." 
                            FontSize="16" 
                            TextColor="{AppThemeBinding Light=#7F8C8D, Dark=#A0A0A0}" 

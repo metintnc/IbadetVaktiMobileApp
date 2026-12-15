@@ -242,16 +242,21 @@ namespace hadis.ViewModels
             SwitchToCountries();
         }
 
+        private static string NormalizeSearch(string text) =>
+            text.Replace('İ', 'i').Replace('ı', 'i').ToLowerInvariant()
+                .Replace('ö', 'o').Replace('ü', 'u').Replace('ş', 's')
+                .Replace('ç', 'c').Replace('ğ', 'g');
+
         partial void OnSearchTextChanged(string value)
         {
-            var searchTerm = value?.ToLower();
+            var searchTerm = NormalizeSearch(value?.Trim() ?? string.Empty);
 
             if (_isSelectingCountry)
             {
                 var countries = _countriesList;
                 if (!string.IsNullOrWhiteSpace(searchTerm))
                 {
-                    countries = countries.Where(c => c.Name.ToLower().Contains(searchTerm)).ToList();
+                    countries = countries.Where(c => NormalizeSearch(c.Name).Contains(searchTerm)).ToList();
                 }
                 FilteredCities = new ObservableCollection<City>(countries);
                 return;
@@ -267,7 +272,7 @@ namespace hadis.ViewModels
                     }
                     else
                     {
-                        var filtered = districts.Where(d => d.ToLower().Contains(searchTerm)).Select(d => new City(d, 0, 0));
+                        var filtered = districts.Where(d => NormalizeSearch(d).Contains(searchTerm)).Select(d => new City(d, 0, 0));
                         FilteredCities = new ObservableCollection<City>(filtered);
                     }
                 }
@@ -280,7 +285,7 @@ namespace hadis.ViewModels
             }
             else
             {
-                var filtered = _allCities.Where(c => c.Name.ToLower().Contains(searchTerm)).OrderBy(c => c.Name);
+                var filtered = _allCities.Where(c => NormalizeSearch(c.Name).Contains(searchTerm)).OrderBy(c => c.Name);
                 FilteredCities = new ObservableCollection<City>(filtered);
             }
         }

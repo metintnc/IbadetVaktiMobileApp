@@ -1,4 +1,5 @@
-using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using System.Net.Http;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System;
@@ -11,13 +12,107 @@ using hadis.Services;
 
 namespace hadis
 {
+    public partial class MushafPageImage : ObservableObject
+    {
+        private const string ImageUrlPrefix = "https://raw.githubusercontent.com/metintnc/IbadetVaktiMobileApp/main/hadis/kuransayfalar%C4%B1/kuran111-g%C3%B6r%C3%BCnt%C3%BCler-";
+        private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(12) };
+        private CancellationTokenSource? _request;
+        private readonly int _number;
+
+        [ObservableProperty] private ImageSource? _source;
+        [ObservableProperty] private bool _isLoading;
+        [ObservableProperty] private bool _hasError;
+
+        public MushafPageImage(int number) => _number = number;
+
+        public async Task LoadAsync(bool retry = false)
+        {
+            if (Source != null || _request != null || (HasError && !retry)) return;
+
+            using var request = new CancellationTokenSource();
+            _request = request;
+            HasError = false;
+            IsLoading = true;
+            try
+            {
+                // Disk checks and cache writes also stay off the carousel's UI thread.
+                var path = await Task.Run(() => GetFileAsync(request.Token), request.Token);
+                if (!request.IsCancellationRequested)
+                    Source = ImageSource.FromFile(path);
+            }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                if (!request.IsCancellationRequested) HasError = true;
+                System.Diagnostics.Debug.WriteLine($"Mushaf {_number}: {ex.Message}");
+            }
+            finally
+            {
+                if (_request == request)
+                {
+                    _request = null;
+                    IsLoading = false;
+                }
+            }
+        }
+
+        public void Release()
+        {
+            _request?.Cancel();
+            _request = null;
+            Source = null;
+            IsLoading = false;
+            HasError = false;
+        }
+
+        private async Task<string> GetFileAsync(CancellationToken token)
+        {
+            var directory = Path.Combine(FileSystem.CacheDirectory, "mushaf");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"{_number}.jpg");
+            if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > DateTime.UtcNow.AddDays(-30))
+                return path;
+
+            for (int attempt = 0; ; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    var data = await Client.GetByteArrayAsync($"{ImageUrlPrefix}{_number}.jpg", token);
+                    if (data.Length < 4 || data[0] != 0xff || data[1] != 0xd8 ||
+                        data[^2] != 0xff || data[^1] != 0xd9)
+                        throw new InvalidDataException("Geçersiz sayfa görseli.");
+
+                    // Only publish complete files, even when a swipe cancels a write.
+                    var temporary = path + "." + Guid.NewGuid().ToString("N");
+                    try
+                    {
+                        await File.WriteAllBytesAsync(temporary, data, token);
+                        File.Move(temporary, path, overwrite: true);
+                    }
+                    finally
+                    {
+                        File.Delete(temporary);
+                    }
+                    return path;
+                }
+                catch (Exception ex) when (attempt < 2 && !token.IsCancellationRequested &&
+                    ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException)
+                {
+                    await Task.Delay(400 << attempt, token);
+                }
+            }
+        }
+    }
+
     public partial class KuranOkumaPage : ContentPage
     {
         private static int TotalPages => KuranDataService.PageCount;
-        private ObservableCollection<string> _pages = new();
+        private readonly List<MushafPageImage> _pages = new();
+        private readonly HashSet<int> _imageWindow = new();
         private int _currentPageNumber = 1;
         private bool _isPageVisible;
-        private readonly HashSet<string> _prefetchedUrls = new();
+        private readonly HashSet<int> _prefetchedTranslations = new();
         private readonly QuranApiService _quranApiService;
         private CancellationTokenSource? _translationCts;
 
@@ -58,7 +153,6 @@ namespace hadis
             UpdatePageLabel(targetPage);
             UpdateTitle(targetPage);
             
-            PrefetchPages(targetPage);
         }
 
         private async void OnZoomInClicked(object sender, EventArgs e)
@@ -104,7 +198,7 @@ namespace hadis
             // JPG 1 is Fâtiha (printed page 0), JPG 605 is printed page 604.
             for (int i = 1; i <= TotalPages; i++)
             {
-                _pages.Add($"https://raw.githubusercontent.com/metintnc/NamazVaktiMobileApp/main/hadis/kuransayfalar%C4%B1/kuran111-g%C3%B6r%C3%BCnt%C3%BCler-{i}.jpg");
+                _pages.Add(new MushafPageImage(i));
             }
             PageCarousel.ItemsSource = _pages;
         }
@@ -138,7 +232,7 @@ namespace hadis
             Preferences.Set("LastReadPage", pageNumber);
 
             // Prefetch pages around the current page
-            PrefetchPages(pageNumber);
+            if (_isPageVisible) PrefetchPages(pageNumber);
             
             // Load translation for the active page if panel is open
             if (_isPageVisible && _isTranslationVisible)
@@ -149,65 +243,45 @@ namespace hadis
 
         private void PrefetchPages(int centerPageNumber)
         {
-            var pagesToPrefetch = new List<int>();
-            for (int offset = -2; offset <= 2; offset++)
+            foreach (int number in _imageWindow.ToArray())
             {
-                if (offset == 0) continue;
-                int page = centerPageNumber + offset;
-                if (page >= 1 && page <= TotalPages)
-                {
-                    pagesToPrefetch.Add(page);
-                }
+                if (Math.Abs(number - centerPageNumber) <= 2) continue;
+                _pages[number - 1].Release();
+                _imageWindow.Remove(number);
             }
 
-            Task.Run(async () =>
+            foreach (int offset in new[] { 0, 1, -1, 2, -2 })
             {
-                foreach (int page in pagesToPrefetch)
+                int number = centerPageNumber + offset;
+                if (number < 1 || number > TotalPages) continue;
+                if (_imageWindow.Add(number))
+                    _ = _pages[number - 1].LoadAsync();
+                if (offset != 0 && _prefetchedTranslations.Add(number))
+                    _ = PrefetchTranslationAsync(number);
+            }
+        }
+
+        private async Task PrefetchTranslationAsync(int page)
+        {
+            try
+            {
+                await Task.Run(async () =>
                 {
-                    string url = $"https://raw.githubusercontent.com/metintnc/NamazVaktiMobileApp/main/hadis/kuransayfalar%C4%B1/kuran111-g%C3%B6r%C3%BCnt%C3%BCler-{page}.jpg";
-                    
-                    lock (_prefetchedUrls)
-                    {
-                        if (_prefetchedUrls.Contains(url))
-                        {
-                            continue;
-                        }
-                        _prefetchedUrls.Add(url);
-                    }
+                    if (!_quranApiService.IsPageTranslationCached(page))
+                        await _quranApiService.GetPageTranslationAsync(page);
+                });
+            }
+            catch (Exception ex)
+            {
+                _prefetchedTranslations.Remove(page);
+                System.Diagnostics.Debug.WriteLine($"Meal {page}: {ex.Message}");
+            }
+        }
 
-                    try
-                    {
-                        var uriSource = new UriImageSource
-                        {
-                            Uri = new Uri(url),
-                            CachingEnabled = true,
-                            CacheValidity = TimeSpan.FromDays(30)
-                        };
-
-                        if (uriSource is IStreamImageSource streamImageSource)
-                        {
-                            using (var stream = await streamImageSource.GetStreamAsync(System.Threading.CancellationToken.None))
-                            {
-                                // Cached image
-                            }
-                        }
-
-                        // Prefetch page translation as well if not already cached
-                        if (!_quranApiService.IsPageTranslationCached(page))
-                        {
-                            await _quranApiService.GetPageTranslationAsync(page);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        lock (_prefetchedUrls)
-                        {
-                            _prefetchedUrls.Remove(url);
-                        }
-                        System.Diagnostics.Debug.WriteLine($"⚠️ Preloading failed for page {page}: {ex.Message}");
-                    }
-                }
-            });
+        private void OnRetryImageClicked(object sender, EventArgs e)
+        {
+            if (_isPageVisible && sender is Button { BindingContext: MushafPageImage page })
+                _ = page.LoadAsync(retry: true);
         }
 
         private void UpdatePageLabel(int pageNumber)
@@ -402,6 +476,7 @@ namespace hadis
         {
             base.OnAppearing();
             _isPageVisible = true;
+            PrefetchPages(_currentPageNumber);
             if (_isTranslationVisible) _ = LoadPageTranslationAsync(_currentPageNumber);
             Shell.SetTabBarIsVisible(this, false);
 
@@ -420,6 +495,9 @@ namespace hadis
         {
             base.OnDisappearing();
             _isPageVisible = false;
+            foreach (int number in _imageWindow)
+                _pages[number - 1].Release();
+            _imageWindow.Clear();
             Shell.SetTabBarIsVisible(this, true);
 
             // Cancel any active background translation requests when navigating away

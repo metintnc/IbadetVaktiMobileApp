@@ -15,10 +15,15 @@ namespace hadis
     {
         private readonly MainPageViewModel _viewModel;
         private readonly IServiceProvider _serviceProvider;
+        private BackgroundService.BackgroundState _background;
         private (string Theme, bool Bright, AppTheme Requested)? _appliedTheme;
         private (string City, string District, string Country, string Json)? _cityListKey;
         private bool _isDataLoaded = false;
-        private string _lastLocationKey = "";
+        private readonly record struct LocationKey(bool Automatic, string City, string District, string Country, double Lat, double Lon);
+        private LocationKey _lastLocationKey;
+        private string? _cachedCitiesJson;
+        private List<AddedCity> _allCities = new();
+        private int _indicatorIndex = -1;
         private List<AddedCity> _additionalCities = new();
         private int _activeAdditionalCityIndex = -1; // -1: ana şehir
         private bool _isSwipeTransitionRunning;
@@ -32,7 +37,8 @@ namespace hadis
             _serviceProvider = serviceProvider;
             BindingContext = viewModel;
 
-            _viewModel.BackgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay, applyBarColors: false);
+            _background = BackgroundService.ResolveBackground();
+            BackgroundService.ApplyVisuals(BackgroundImage, BackgroundOverlay, _background);
 
             // Widget güncelleme event'ını dinle
 #if ANDROID
@@ -149,13 +155,27 @@ namespace hadis
 
             try
             {
-                ApplyTheme();
+                var background = BackgroundService.ResolveBackground();
+                if (_background != background)
+                {
+                    BackgroundService.ApplyVisuals(BackgroundImage, BackgroundOverlay, background);
+                    _background = background;
+                }
+
+                // Başka bir sayfa ortak sistem çubuklarının rengini değiştirmiş olabilir.
+                _viewModel.BackgroundService.ApplyBarColors(background.StatusBar, background.TabBar);
+                var themeKey = (background.Theme, background.IsBright, Application.Current?.RequestedTheme ?? AppTheme.Unspecified);
+                if (_appliedTheme != themeKey)
+                {
+                    ApplyTheme(background.Theme, background.IsBright);
+                    _appliedTheme = themeKey;
+                }
 
                 // Connectivity event her OnAppearing'de bağlanır
                 Connectivity.ConnectivityChanged += Connectivity_ConnectivityChanged;
 
                 // İlk açılışta konum seçili mi kontrol et
-                bool isFirstLaunch = !Preferences.Default.ContainsKey("OtomatikKonum") 
+                bool isFirstLaunch = !_isDataLoaded && !Preferences.Default.ContainsKey("OtomatikKonum")
                     && string.IsNullOrEmpty(Preferences.Default.Get("ManuelSehir", ""));
 
                 if (isFirstLaunch)
@@ -182,9 +202,8 @@ namespace hadis
 
                 if (_isDataLoaded && currentLocationKey == _lastLocationKey && _lastLoadedDate == today)
                 {
-                    _viewModel.ResumeCountdown(false);
-                    System.Diagnostics.Debug.WriteLine("ℹ️ Konum ve gün değişmedi, veri yükleme atlandı.");
-                    RefreshAdditionalCities();
+                    // Geri sayım sekme değişimlerinde çalışmaya devam eder.
+                    RefreshAdditionalCities(currentLocationKey);
                     return;
                 }
 
@@ -373,12 +392,8 @@ namespace hadis
         // TEMA / ARKAPLAN (UI element referansı gerektiren kod)
         // ============================================================
 
-        private void ApplyTheme()
+        private void ApplyTheme(string theme, bool isBright)
         {
-            var (theme, isBright) = _viewModel.BackgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay);
-            var key = (theme, isBright, Application.Current?.RequestedTheme ?? AppTheme.Unspecified);
-            if (_appliedTheme == key) return;
-
             if (theme == "PitchBlack")
             {
                 _viewModel.ThemeService.ResetToDefaultStyles(
@@ -404,7 +419,6 @@ namespace hadis
                     AyetFrame, gununayeti);
             }
 
-            _appliedTheme = key;
             UpdateActivePrayerCardHighlight(force: true);
         }
 
@@ -464,7 +478,7 @@ namespace hadis
         /// <summary>
         /// Konum tercihlerinden bir anahtar oluşturur; değişiklik tespiti için kullanılır.
         /// </summary>
-        private string GetLocationKey()
+        private static LocationKey GetLocationKey()
         {
             var otomatik = Preferences.Default.Get("OtomatikKonum", false);
             var sehir = Preferences.Default.Get("ManuelSehir", "");
@@ -472,7 +486,7 @@ namespace hadis
             var ulke = Preferences.Default.Get("ManuelUlke", "Türkiye");
             var lat = Preferences.Default.Get("ManuelLatitude", 0.0);
             var lon = Preferences.Default.Get("ManuelLongitude", 0.0);
-            return $"{otomatik}|{ulke}|{sehir}|{ilce}|{lat}|{lon}";
+            return new(otomatik, sehir, ilce, ulke, lat, lon);
         }
 
         /// <summary>
@@ -604,79 +618,75 @@ namespace hadis
             }
         }
 
-        private void RefreshAdditionalCities()
+        private void RefreshAdditionalCities(LocationKey? location = null)
         {
             try
             {
-                var currentSehir = Preferences.Default.Get("ManuelSehir", "");
-                var currentIlce = Preferences.Default.Get("ManuelIlce", "");
-                var currentCountry = LocationCountry.Normalize(Preferences.Default.Get("ManuelUlke", "Türkiye"));
-
+                var currentSehir = location?.City ?? Preferences.Default.Get("ManuelSehir", "");
+                var currentIlce = location?.District ?? Preferences.Default.Get("ManuelIlce", "");
+                var country = location?.Country ?? Preferences.Default.Get("ManuelUlke", "Türkiye");
                 var json = Preferences.Default.Get(AppConstants.PREF_ADDED_CITIES, string.Empty);
-                var key = (currentSehir, currentIlce, currentCountry, json);
-                if (_cityListKey == key) return;
+                var key = (currentSehir, currentIlce, country, json);
 
-                var allCities = string.IsNullOrWhiteSpace(json)
-                    ? new List<AddedCity>()
-                    : JsonSerializer.Deserialize<List<AddedCity>>(json) ?? new List<AddedCity>();
+                if (_cityListKey != key)
+                {
+                    if (_cachedCitiesJson != json)
+                    {
+                        _allCities = string.IsNullOrWhiteSpace(json)
+                            ? new List<AddedCity>()
+                            : JsonSerializer.Deserialize<List<AddedCity>>(json) ?? new List<AddedCity>();
+                        _cachedCitiesJson = json;
+                    }
 
-                _additionalCities = allCities
-                    .Where(c =>
+                    var currentCountry = LocationCountry.Normalize(country);
+                    _additionalCities = _allCities.Where(c =>
                         !string.Equals(LocationCountry.Normalize(c.Ulke), currentCountry, StringComparison.OrdinalIgnoreCase) ||
                         !string.Equals(c.Sehir, currentSehir, StringComparison.OrdinalIgnoreCase) ||
                         !string.Equals(c.Ilce, currentIlce, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                if (_activeAdditionalCityIndex >= _additionalCities.Count)
-                {
-                    _activeAdditionalCityIndex = -1;
+                        .ToList();
+                    _cityListKey = key;
+                    if (_activeAdditionalCityIndex >= _additionalCities.Count)
+                        _activeAdditionalCityIndex = -1;
                 }
-                
-                UpdatePageIndicator();
-                _cityListKey = key;
             }
-            catch
+            catch (Exception ex)
             {
+                System.Diagnostics.Debug.WriteLine(ex);
                 _cityListKey = null;
-                _additionalCities = new List<AddedCity>();
+                _additionalCities.Clear();
                 _activeAdditionalCityIndex = -1;
-                UpdatePageIndicator();
             }
+
+            // Gün değişince liste aynı kalsa da ana şehre dönülür.
+            UpdatePageIndicator();
         }
 
         private void UpdatePageIndicator()
         {
-            if (PageIndicator == null) return;
+            int count = _additionalCities.Count == 0 ? 0 : _additionalCities.Count + 1;
+            int active = count == 0 ? -1 : _activeAdditionalCityIndex + 1;
+            var dots = PageIndicator.Children;
+            if (dots.Count == count && _indicatorIndex == active) return;
 
-            MainThread.BeginInvokeOnMainThread(() =>
+            while (dots.Count > count)
+                dots.RemoveAt(dots.Count - 1);
+
+            for (int i = 0; i < count; i++)
             {
-                if (_additionalCities == null || _additionalCities.Count == 0)
-                {
-                    PageIndicator.IsVisible = false;
-                    PageIndicator.Children.Clear();
-                    return;
-                }
+                bool added = i == dots.Count;
+                if (added)
+                    dots.Add(new Microsoft.Maui.Controls.Shapes.Ellipse { VerticalOptions = LayoutOptions.Center });
+                else if (i != active && i != _indicatorIndex)
+                    continue;
 
-                PageIndicator.IsVisible = true;
-                PageIndicator.Children.Clear();
+                var dot = (Microsoft.Maui.Controls.Shapes.Ellipse)dots[i];
+                dot.WidthRequest = dot.HeightRequest = i == active ? 10 : 8;
+                dot.Fill = i == active ? Colors.White : Colors.White.WithAlpha(0.4f);
+            }
 
-                int totalPages = 1 + _additionalCities.Count;
-                int activeIndex = _activeAdditionalCityIndex + 1; // -1 -> 0, 0 -> 1...
-
-                for (int i = 0; i < totalPages; i++)
-                {
-                    var isCurrent = i == activeIndex;
-                    var dot = new Microsoft.Maui.Controls.Shapes.Ellipse
-                    {
-                        WidthRequest = isCurrent ? 10 : 8,
-                        HeightRequest = isCurrent ? 10 : 8,
-                        Fill = isCurrent ? Colors.White : Colors.White.WithAlpha(0.4f),
-                        VerticalOptions = LayoutOptions.Center
-                    };
-
-                    PageIndicator.Children.Add(dot);
-                }
-            });
+            _indicatorIndex = active;
+            if (PageIndicator.IsVisible != (count > 0))
+                PageIndicator.IsVisible = count > 0;
         }
 
     }
