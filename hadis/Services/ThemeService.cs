@@ -1,5 +1,4 @@
 ﻿using hadis.Helpers;
-using hadis.Models;
 
 namespace hadis.Services
 {
@@ -29,97 +28,6 @@ namespace hadis.Services
         public ThemeService(StatusBarService statusBarService)
         {
             _statusBarService = statusBarService;
-        }
-
-        /// <summary>
-        /// Özel temayı tüm border'lara uygular
-        /// </summary>
-        public void ApplyCustomTheme(
-            CustomTheme? theme,
-            Border mainBorder, Label namazIsmi, Label kalan, Label konum,
-            Border imsakBorder, Label imsakYazi, Label imsakVakit,
-            Border gunesBorder, Label gunesYazi, Label gunesVakit,
-            Border ogleBorder, Label ogleYazi, Label ogleVakit,
-            Border ikindiBorder, Label ikindiYazi, Label ikindiVakit,
-            Border aksamBorder, Label aksamYazi, Label aksamVakit,
-            Border yatsiBorder, Label yatsiYazi, Label yatsiVakit,
-            Border ayetBorder, Label gununAyeti)
-        {
-            if (theme == null)
-            {
-                ResetToDefaultStyles(mainBorder, namazIsmi, kalan, konum,
-                    imsakBorder, imsakYazi, imsakVakit,
-                    gunesBorder, gunesYazi, gunesVakit,
-                    ogleBorder, ogleYazi, ogleVakit,
-                    ikindiBorder, ikindiYazi, ikindiVakit,
-                    aksamBorder, aksamYazi, aksamVakit,
-                    yatsiBorder, yatsiYazi, yatsiVakit,
-                    ayetBorder, gununAyeti);
-                return;
-            }
-
-            try
-            {
-                // Ana Border
-                ApplyMainFrameTheme(mainBorder, namazIsmi, kalan, konum, theme);
-
-                // Namaz vakitleri border'ları
-                var smallBaseColor = Color.FromArgb(theme.SmallFrameBackground);
-                var smallBorderColor = Color.FromArgb(theme.SmallFrameBorder);
-                var smallTextColor = Color.FromArgb(theme.SmallFrameText);
-
-                ApplyPrayerTimeBorders(
-                    imsakBorder, imsakYazi, imsakVakit,
-                    gunesBorder, gunesYazi, gunesVakit,
-                    ogleBorder, ogleYazi, ogleVakit,
-                    ikindiBorder, ikindiYazi, ikindiVakit,
-                    aksamBorder, aksamYazi, aksamVakit,
-                    yatsiBorder, yatsiYazi, yatsiVakit,
-                    smallBorderColor, smallTextColor, smallBaseColor);
-
-                // Ayet Border
-                ApplyAyetFrameTheme(ayetBorder, gununAyeti, theme);
-
-                System.Diagnostics.Debug.WriteLine("✅ Özel tema başarıyla uygulandı");
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"❌ Özel tema uygulama hatası: {ex.Message}");
-                ResetToDefaultStyles(mainBorder, namazIsmi, kalan, konum,
-                    imsakBorder, imsakYazi, imsakVakit,
-                    gunesBorder, gunesYazi, gunesVakit,
-                    ogleBorder, ogleYazi, ogleVakit,
-                    ikindiBorder, ikindiYazi, ikindiVakit,
-                    aksamBorder, aksamYazi, aksamVakit,
-                    yatsiBorder, yatsiYazi, yatsiVakit,
-                    ayetBorder, gununAyeti);
-            }
-        }
-
-        /// <summary>
-        /// Ana border'a tema uygular
-        /// </summary>
-        private static void ApplyMainFrameTheme(Border mainBorder, Label namazIsmi, Label kalan, Label konum, CustomTheme theme)
-        {
-            mainBorder.Stroke = Color.FromArgb(theme.MainFrameBorder);
-            var mainBaseColor = Color.FromArgb(theme.MainFrameBackground);
-            mainBorder.ApplyGlassmorphism(mainBaseColor, Color.FromArgb(theme.MainFrameBorder));
-
-            var mainTextColor = Color.FromArgb(theme.MainFrameText);
-            namazIsmi.TextColor = mainTextColor;
-            kalan.TextColor = mainTextColor;
-            konum.TextColor = mainTextColor;
-        }
-
-        /// <summary>
-        /// Ayet border'ına tema uygular
-        /// </summary>
-        private static void ApplyAyetFrameTheme(Border ayetBorder, Label gununAyeti, CustomTheme theme)
-        {
-            ayetBorder.Stroke = Color.FromArgb(theme.AyetFrameBorder);
-            var baseColor = Color.FromArgb(theme.AyetFrameBackground);
-            ayetBorder.ApplyGlassmorphism(baseColor, Color.FromArgb(theme.AyetFrameBorder));
-            gununAyeti.TextColor = Color.FromArgb(theme.AyetFrameText);
         }
 
         /// <summary>
