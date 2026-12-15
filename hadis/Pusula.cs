@@ -17,16 +17,20 @@ namespace hadis
 
         public event Action<double>? AciDegisti;
         public event Action? KonumBilgisiGuncellendi;
-        public async Task<bool> KontrolEt()
+        public async Task<bool> KontrolEt(CancellationToken cancellationToken)
         {
             try
             {
-                var konum = await Geolocation.GetLastKnownLocationAsync();
-                if(konum == null)
+                var konum = await Task.Run(async () =>
                 {
-                    konum = await Geolocation.GetLocationAsync(new GeolocationRequest(GeolocationAccuracy.Medium, TimeSpan.FromSeconds(5)));
-                }
-                if(konum == null)
+                    var last = await Geolocation.GetLastKnownLocationAsync();
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return last ?? await Geolocation.GetLocationAsync(
+                        new GeolocationRequest(GeolocationAccuracy.Medium, TimeSpan.FromSeconds(5)), cancellationToken);
+                }, cancellationToken);
+
+                // Sekmeden çıkıldıysa gecikmiş bir konum sonucu sensörü yeniden başlatmasın.
+                if (konum == null || cancellationToken.IsCancellationRequested)
                 {
                     return false;
                 }
