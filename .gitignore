@@ -35,3 +35,11 @@ temp_layout.txt
 .DS_Store
 Thumbs.db
 /hadis/Models/DuaModel.cs
+
+# IDE cache ve hata ayıklama artıkları
+*.lscache
+build_debug.log
+build_error.txt
+errors_only.txt
+info_debug.txt
+temp_layout.txt
