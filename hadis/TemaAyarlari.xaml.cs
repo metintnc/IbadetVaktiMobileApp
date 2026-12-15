@@ -1,6 +1,4 @@
-﻿using hadis.Models;
-using hadis.Helpers;
-using System.Text.Json;
+﻿using hadis.Helpers;
 
 namespace hadis
 {
@@ -12,7 +10,6 @@ namespace hadis
         {
             InitializeComponent();
             LoadCurrentTheme();
-            LoadCustomThemeInfo();
         }
 
         private void LoadCurrentTheme()
@@ -36,43 +33,6 @@ namespace hadis
             }
         }
 
-        private void LoadCustomThemeInfo()
-        {
-            // Kayitli ozel tema var mi kontrol et
-            string customThemeJson = Preferences.Default.Get(AppConstants.PREF_CUSTOM_THEME, string.Empty);
-            bool hasCustomTheme = false;
-            
-            if (!string.IsNullOrEmpty(customThemeJson))
-            {
-                try
-                {
-                    var theme = JsonSerializer.Deserialize<CustomTheme>(customThemeJson);
-                    if (theme != null)
-                    {
-                        hasCustomTheme = true;
-                        
-                        // Set preview image if it is an image file
-                        if (!string.IsNullOrEmpty(theme.BackgroundImage) && 
-                           (theme.BackgroundImage.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || 
-                            theme.BackgroundImage.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            if (OzelTemaImage != null)
-                            {
-                                OzelTemaImage.Source = theme.BackgroundImage;
-                            }
-                        }
-                    }
-                }
-                catch { }
-            }
-
-            // Ozel tema varsa belirtecini aktif et (Opacity 1.0)
-            if (OzelFrame != null)
-            {
-                OzelFrame.Opacity = hasCustomTheme ? 1.0 : 0.5;
-            }
-        }
-
         private void OnThemeCardTapped(object sender, EventArgs e)
         {
             if (sender is View view && view.GestureRecognizers.Count > 0)
@@ -80,17 +40,6 @@ namespace hadis
                  var tapGesture = view.GestureRecognizers[0] as TapGestureRecognizer;
                  if (tapGesture != null && tapGesture.CommandParameter is string theme)
                  {
-                     // Ozel tema secildiyse ve kayitli tema yoksa uyari ver
-                     if (theme == "Custom")
-                     {
-                         string customThemeJson = Preferences.Default.Get(AppConstants.PREF_CUSTOM_THEME, string.Empty);
-                         if (string.IsNullOrEmpty(customThemeJson))
-                         {
-                             DisplayAlert("Uyar\u0131", "\u00d6nce \u00f6zel bir tema olu\u015fturmal\u0131s\u0131n\u0131z.", "Tamam");
-                             return;
-                         }
-                     }
-
                      ApplyTheme(theme);
                  }
             }
@@ -114,9 +63,6 @@ namespace hadis
                 case "PitchBlack": // Simsiyah (Sabit)
                     Application.Current.UserAppTheme = AppTheme.Dark;
                     break;
-                case "Custom":
-                    Application.Current.UserAppTheme = AppTheme.Dark; 
-                    break;
                 default: 
                     // Fallback
                     Application.Current.UserAppTheme = AppTheme.Dark;
@@ -135,7 +81,6 @@ namespace hadis
             SetFrameState(AnaKoyuFrame, AnaKoyuStatus, false);
             SetFrameState(AcikFrame, AcikStatus, false);
             SetFrameState(SimsiyahFrame, SimsiyahStatus, false);
-            SetFrameState(OzelFrame, OzelStatus, false);
 
             // Set Selected
             switch (selectedTheme)
@@ -164,9 +109,6 @@ namespace hadis
                              // Given "Koyu" was the old placeholder, PitchBlack is safe.
                     SetFrameState(SimsiyahFrame, SimsiyahStatus, true);
                     break;
-                case "Custom":
-                    SetFrameState(OzelFrame, OzelStatus, true);
-                    break;
             }
         }
 
@@ -194,16 +136,10 @@ namespace hadis
             }
         }
 
-        private async void OzelTemaOlustur_Clicked(object sender, EventArgs e)
-        {
-            await Navigation.PushAsync(new OzelTemaOlustur());
-        }
-
         protected override void OnAppearing()
         {
             base.OnAppearing();
             LoadCurrentTheme(); 
-            LoadCustomThemeInfo();
         }
 
         private void UpdateStatusBarColor(string theme)
@@ -212,7 +148,7 @@ namespace hadis
 
             var currentTheme = theme == "System" 
                 ? Application.Current.RequestedTheme 
-                : (theme == "Dark" || theme == "Custom" ? AppTheme.Dark : AppTheme.Light);
+                : (theme == AppConstants.THEME_DARK ? AppTheme.Dark : AppTheme.Light);
 
 #if ANDROID
             Microsoft.Maui.ApplicationModel.Platform.CurrentActivity?.RunOnUiThread(() =>

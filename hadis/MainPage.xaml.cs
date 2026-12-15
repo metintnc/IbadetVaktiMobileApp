@@ -15,7 +15,7 @@ namespace hadis
     {
         private readonly MainPageViewModel _viewModel;
         private readonly IServiceProvider _serviceProvider;
-        private (string Theme, CustomTheme? Custom, bool Bright, AppTheme Requested)? _appliedTheme;
+        private (string Theme, bool Bright, AppTheme Requested)? _appliedTheme;
         private (string City, string District, string Json)? _cityListKey;
         private bool _isDataLoaded = false;
         private string _lastLocationKey = "";
@@ -72,8 +72,6 @@ namespace hadis
                 (YatsiFrame, yatsıyazı, YatsiDot)
             ];
 
-            bool isCustomTheme = _appliedTheme?.Theme == AppConstants.THEME_CUSTOM;
-
             for (int i = 0; i < cards.Length; i++)
             {
                 if (!force && i != previousIndex && i != activeIndex)
@@ -84,9 +82,6 @@ namespace hadis
 
                 dot.IsVisible = isActive;
                 card.Scale = isActive ? 1.02 : 1.0;
-
-                if (isCustomTheme)
-                    continue;
 
                 if (isActive)
                 {
@@ -348,23 +343,11 @@ namespace hadis
 
         private void ApplyTheme()
         {
-            var (theme, custom, isBright) = _viewModel.BackgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay);
-            var key = (theme, custom, isBright, Application.Current?.RequestedTheme ?? AppTheme.Unspecified);
+            var (theme, isBright) = _viewModel.BackgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay);
+            var key = (theme, isBright, Application.Current?.RequestedTheme ?? AppTheme.Unspecified);
             if (_appliedTheme == key) return;
 
-            if (theme == AppConstants.THEME_CUSTOM)
-            {
-                _viewModel.ThemeService.ApplyCustomTheme(custom,
-                    MainCountdownFrame, namazismi, kalan, Konum,
-                    ImsakFrame, imsakyazı, imsakvakit,
-                    GunesFrame, gunesyazı, gunesvakit,
-                    OgleFrame, ogleyazı, oglevakit,
-                    IkindiFrame, ikindiyazı, ikindivakit,
-                    AksamFrame, aksamyazı, aksamvakit,
-                    YatsiFrame, yatsıyazı, yatsıvakit,
-                    AyetFrame, gununayeti);
-            }
-            else if (theme == "PitchBlack")
+            if (theme == "PitchBlack")
             {
                 _viewModel.ThemeService.ResetToDefaultStyles(
                     MainCountdownFrame, namazismi, kalan, Konum,

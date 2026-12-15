@@ -213,9 +213,18 @@ namespace hadis
         
         private void LoadThemePreference()
         {
-            // AppConstants kullanarak tema tercihini al
-            string savedTheme = Preferences.Default.Get(Helpers.AppConstants.PREF_APP_THEME, "MainDark");
-            
+            var preferences = Preferences.Default;
+            string savedTheme = preferences.Get(Helpers.AppConstants.PREF_APP_THEME, "MainDark");
+
+            if (savedTheme == "Custom")
+            {
+                savedTheme = "MainDark"; // Uygulamanın varsayılan teması
+                preferences.Set(Helpers.AppConstants.PREF_APP_THEME, savedTheme);
+                preferences.Remove("CustomTheme");
+                preferences.Remove("TempBackground");
+                preferences.Remove("BackgroundOpacity");
+            }
+
             switch (savedTheme)
             {
                 case "MainLight": // Ana Tema (Açık) - Dynamic
@@ -228,9 +237,6 @@ namespace hadis
                     UserAppTheme = AppTheme.Light;
                     break;
                 case "PitchBlack": // Simsiyah (Sabit)
-                    UserAppTheme = AppTheme.Dark;
-                    break;
-                case "Custom": // Özel Tema
                     UserAppTheme = AppTheme.Dark;
                     break;
                 default:

@@ -323,7 +323,7 @@
                                            FontAttributes="Bold"
                                            TextColor="White" />
                                     <Label x:Name="TemaSubtitle"
-                                           Text="Açık, koyu, özel temalar ve renk paletleri"
+                                           Text="Açık, koyu ve simsiyah temalar"
                                            FontSize="11"
                                            TextColor="#99FFFFFF" />
                                 </VerticalStackLayout>

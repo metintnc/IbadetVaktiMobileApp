@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using System.Threading.Tasks;
-using hadis.Models;
 using hadis.Services;
 
 namespace hadis
@@ -21,8 +20,6 @@ namespace hadis
 
         private static readonly Color CyanLightColor = Color.FromArgb("#67E8F9");
         private static readonly Color EmeraldColor = Color.FromArgb("#34D399");
-
-        private CustomTheme? _appliedTheme;
 
         public zikirmatik(BackgroundService backgroundService)
         {
@@ -94,35 +91,7 @@ namespace hadis
         protected override void OnAppearing()
         {
             base.OnAppearing();
-            var custom = _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay).Custom;
-            if (_appliedTheme == custom) return;
-
-            _appliedTheme = custom;
-            if (custom == null)
-            {
-                ResetToDefaultStyles();
-                return;
-            }
-
-            try
-            {
-                var textColor = Color.FromArgb(custom.MainFrameText);
-                zikirsayisi.TextColor = textColor;
-                ZikirBaslik.TextColor = textColor;
-                zikirbutton.Stroke = Color.FromArgb(custom.MainFrameBorder);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Özel tema uygulama hatası: {ex.Message}");
-                ResetToDefaultStyles();
-            }
-        }
-
-        private void ResetToDefaultStyles()
-        {
-            zikirsayisi.TextColor = Colors.White;
-            ZikirBaslik.TextColor = Colors.White;
-            zikirbutton.Stroke = Color.FromArgb("#38FFFFFF");
+            _backgroundService.ApplyBackground(BackgroundImage, BackgroundOverlay);
         }
 
         private Dictionary<string, Dictionary<string, int>> LoadZikirHistory()

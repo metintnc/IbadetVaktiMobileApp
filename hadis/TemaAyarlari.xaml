@@ -42,8 +42,8 @@
                                VerticalOptions="Center"/>
                     </Grid>
 
-                    <!-- Theme Cards Grid (3 Rows) -->
-                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="15" RowSpacing="15">
+                    <!-- Theme Cards Grid -->
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="15" RowSpacing="15">
                         
                         <!-- Ana Tema (Açık) (Row 0, Col 0) -->
                         <Border x:Name="AnaAcikFrame"
@@ -170,84 +170,8 @@
                                 </VerticalStackLayout>
                             </Grid>
                         </Border>
-
-                        <!-- Özel Tema (Row 2, Col 0, ColSpan 2) -->
-                        <Border x:Name="OzelFrame"
-                               Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
-                               StrokeShape="RoundRectangle 15"
-                               Padding="0"
-                               Stroke="{AppThemeBinding Light=#E0E0E0, Dark=#333333}"
-                               BackgroundColor="{AppThemeBinding Light=White, Dark=#1E1E1E}"
-                               Opacity="0.5">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="OnThemeCardTapped" CommandParameter="Custom"/>
-                            </Border.GestureRecognizers>
-                            <Grid RowDefinitions="100, Auto">
-                                <Image x:Name="OzelTemaImage"
-                                       Grid.Row="0"
-                                       Aspect="AspectFill"
-                                       Source="sun_05.webp"
-                                       BackgroundColor="Gray"/> 
-                                
-                                <VerticalStackLayout Grid.Row="1" Padding="10" Spacing="5">
-                                    <Label Text="Özel"
-                                           FontSize="14"
-                                           FontAttributes="Bold"
-                                           HorizontalOptions="Center"
-                                           TextColor="{AppThemeBinding Light=#212121, Dark=#FFFFFF}"/>
-                                    <Label x:Name="OzelStatus"
-                                           Text=""
-                                           FontSize="10"
-                                           HorizontalOptions="Center"
-                                           TextColor="{AppThemeBinding Light=#00796B, Dark=#80CBC4}"
-                                           IsVisible="False"/>
-                                </VerticalStackLayout>
-                            </Grid>
-                        </Border>
                     </Grid>
                 </VerticalStackLayout>
-
-                <!-- 3. OZEL TEMA SECTION (Large Bottom Card) -->
-                <Border x:Name="OzelTemaFrame"
-                       StrokeShape="RoundRectangle 20"
-                       Padding="20"
-                       Margin="0,20,0,0"
-                       Stroke="{AppThemeBinding Light=#E0E0E0, Dark=#333333}"
-                       BackgroundColor="{AppThemeBinding Light=White, Dark=#1E1E1E}"
-                       HeightRequest="120">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OzelTemaOlustur_Clicked"/>
-                    </Border.GestureRecognizers>
-                    <Grid ColumnDefinitions="Auto, *">
-                        <Label Grid.Column="0" 
-                               Text="🎨" 
-                               FontSize="40" 
-                               VerticalOptions="Center"
-                               Margin="0,0,15,0"/>
-                        
-                        <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="4">
-                            <Label Text="Özel Tema Oluştur"
-                                   FontSize="18"
-                                   FontAttributes="Bold"
-                                   TextColor="{AppThemeBinding Light=#212121, Dark=#FFFFFF}"/>
-                            <Label Text="Kendi tarzını yarat"
-                                   FontSize="12"
-                                   TextColor="{AppThemeBinding Light=#757575, Dark=#BDBDBD}"/>
-                        </VerticalStackLayout>
-                        
-                        <!-- Optional: Indicate if a custom theme is active -->
-                        <Label x:Name="OzelTemaStatus"
-                               Grid.Column="1"
-                               Text="(Seçili)"
-                               FontSize="12"
-                               FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light=#00796B, Dark=#80CBC4}"
-                               HorizontalOptions="End"
-                               VerticalOptions="Start"
-                               IsVisible="False"/>
-                    </Grid>
-                </Border>
-
 
                 <Label Text="⚠️ Tema özelliği beta aşamasındadır. Bazı hatalarla karşılaşabilirsiniz."
                        FontSize="12"
