@@ -1,196 +1,124 @@
-﻿using hadis.Helpers;
+﻿using System.Text.Json;
+using hadis.Helpers;
+using hadis.Models;
 
 namespace hadis.Services
 {
-    /// <summary>
-    /// Arkaplan resmi ve renk yÃ¶netimi servisi
-    /// </summary>
     public class BackgroundService
     {
+        private static readonly Color PitchBlackOverlay = Colors.Black.WithAlpha(0.45f);
+        private static readonly Color BrightOverlay = Colors.Black.WithAlpha(AppConstants.BRIGHT_OVERLAY_OPACITY);
+        private static readonly Color DarkOverlay = Colors.Black.WithAlpha(AppConstants.DARK_OVERLAY_OPACITY);
+
         private readonly StatusBarService _statusBarService;
         private readonly TabBarService _tabBarService;
-        private readonly IImageService _imageService;
+        private string? _customJson;
+        private CustomTheme? _customTheme;
 
-        public BackgroundService(StatusBarService statusBarService, TabBarService tabBarService, IImageService imageService)
+        public BackgroundService(StatusBarService statusBarService, TabBarService tabBarService)
         {
             _statusBarService = statusBarService;
             _tabBarService = tabBarService;
-            _imageService = imageService;
         }
 
-        /// <summary>
-        /// Saate gÃ¶re otomatik arkaplan ayarlar
-        /// </summary>
-        public (bool IsBright, string ImageName) SetTimeBasedBackground(Image backgroundImage, Grid backgroundOverlay, string savedTheme, string? currentImageName = null)
+        // Sayfalar oluşturulurken sadece görseli hazırla. Çubuklar aktif sayfaya aittir.
+        public (string Theme, CustomTheme? Custom, bool IsBright) ApplyBackground(
+            Image image, Grid overlay, bool applyBarColors = true)
         {
-            // 1. Ã–zel Tema: Otomatik arkaplanÄ± atla
-            if (savedTheme == "Custom")
+            string theme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
+            if (theme == AppConstants.THEME_CUSTOM)
             {
-                System.Diagnostics.Debug.WriteLine("â„¹ï¸ Custom tema aktif - otomatik arkaplan devre dÄ±ÅŸÄ±");
-                return (false, string.Empty); 
+                var custom = GetCustomTheme();
+                if (!string.IsNullOrEmpty(custom?.BackgroundImage))
+                    ApplyCustomBackground(image, overlay, custom.BackgroundImage, applyBarColors);
+
+                return (theme, custom, false);
             }
 
-            // 2. AÃ§Ä±k (Sabit) Tema
-            if (savedTheme == "Light")
+            if (theme == AppConstants.THEME_LIGHT)
             {
-                try
-                {
-                    string targetImage = "kuran_light.png";
-                    if (currentImageName != targetImage)
-                    {
-                        backgroundImage.Source = targetImage;
-                        backgroundImage.IsVisible = true;
-                    }
-                    backgroundOverlay.IsVisible = false;
-                    
-                    _statusBarService.SetStatusBarColor("#FFFFFF"); // White Status Bar
-                    _tabBarService.SetTabBarColor("#FFFFFF");       // Light Tab Bar
-                    
-                    return (true, targetImage); // Parlak
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"âŒ AÃ§Ä±k tema arkaplan hatasÄ±: {ex.Message}");
-                    return (true, "kuran_light.png");
-                }
+                SetImage(image, "kuran_light.webp");
+                SetOverlay(overlay, null);
+                if (applyBarColors) ApplyBarColors("#FFFFFF", "#FFFFFF");
+                return (theme, null, true);
             }
 
-            // 3. Simsiyah (Sabit) Tema
-            if (savedTheme == "PitchBlack")
+            if (theme == "PitchBlack")
             {
-                 try
-                {
-                    string targetImage = "kuranarkaplan.png";
-                    if (currentImageName != targetImage)
-                    {
-                        backgroundImage.Source = targetImage;
-                        backgroundImage.IsVisible = true;
-                    }
-                    
-                    // Kuran sayfasÄ±ndaki siyah overlay efekti (Opacity 0.45)
-                    backgroundOverlay.IsVisible = true;
-                    backgroundOverlay.Background = new SolidColorBrush(Colors.Black.WithAlpha(0.45f));
-                    
-                    _statusBarService.SetStatusBarColor("#000000"); // Black Status Bar
-                    _tabBarService.SetTabBarColor("#000000");       // Black Tab Bar
-                    
-                    return (false, targetImage); // Koyu
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"âŒ Simsiyah tema arkaplan hatasÄ±: {ex.Message}");
-                    return (false, "kuranarkaplan.png");
-                }
+                SetImage(image, "kuranarkaplan.webp");
+                SetOverlay(overlay, PitchBlackOverlay);
+                if (applyBarColors) ApplyBarColors("#000000", "#000000");
+                return (theme, null, false);
             }
 
-            // 4. Ana Temalar (MainLight, MainDark, Main, System): Dinamik Arkaplan
-            System.Diagnostics.Debug.WriteLine("ğŸ¨ Zamana gÃ¶re arkaplan ayarlanÄ±yor...");
+            var now = DateTime.Now;
+            var info = TimeBasedBackgroundConfig.GetBackgroundForTime(now.Hour, now.Minute);
+            SetImage(image, info.Image);
+            SetOverlay(overlay, null);
+            if (applyBarColors) ApplyBarColors(info.StatusBarColor, info.TabBarColor);
+            return (theme, null, TimeBasedBackgroundConfig.IsBackgroundBright(info.Image));
+        }
 
-            DateTime now = DateTime.Now;
-            var backgroundInfo = TimeBasedBackgroundConfig.GetBackgroundForTime(now.Hour, now.Minute);
+        private CustomTheme? GetCustomTheme()
+        {
+            string json = Preferences.Default.Get(AppConstants.PREF_CUSTOM_THEME, string.Empty);
+            if (_customJson == json) return _customTheme;
 
-            System.Diagnostics.Debug.WriteLine($"ğŸ“… Åu anki saat: {now.Hour}:{now.Minute:D2}");
-            System.Diagnostics.Debug.WriteLine($"ğŸ–¼ï¸ Arkaplan: {backgroundInfo.Image}, Status Bar: {backgroundInfo.StatusBarColor}");
-
+            _customJson = json;
             try
             {
-                // ArkaplanÄ± uygula (EÄŸer deÄŸiÅŸtiyse)
-                if (currentImageName != backgroundInfo.Image)
-                {
-                    MainThread.BeginInvokeOnMainThread(async () => 
-                    {
-                        backgroundImage.Source = await _imageService.GetOptimizedBackgroundImageAsync(backgroundInfo.Image);
-                        backgroundImage.IsVisible = true;
-                    });
-                }
-                else
-                {
-                     System.Diagnostics.Debug.WriteLine("â„¹ï¸ Arkaplan resmi aynÄ±, gÃ¼ncelleme atlandÄ±.");
-                     backgroundImage.IsVisible = true;
-                }
-                
-                // Overlay'i devre dÄ±ÅŸÄ± bÄ±rak
-                backgroundOverlay.IsVisible = false;
-
-                // Status bar rengini ayarla
-                _statusBarService.SetStatusBarColor(backgroundInfo.StatusBarColor);
-                
-                // TabBar rengini ayarla
-                _tabBarService.SetTabBarColor(backgroundInfo.TabBarColor);
-
-                System.Diagnostics.Debug.WriteLine("âœ… Arkaplan, status bar ve TabBar baÅŸarÄ±yla ayarlandÄ±!");
-
-                // Arkaplan parlak mÄ±?
-                bool isBright = TimeBasedBackgroundConfig.IsBackgroundBright(backgroundInfo.Image);
-                return (isBright, backgroundInfo.Image);
+                _customTheme = string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<CustomTheme>(json);
             }
-            catch (Exception ex)
+            catch (JsonException ex)
             {
-                System.Diagnostics.Debug.WriteLine($"âŒ Arkaplan ayarlama hatasÄ±: {ex.Message}");
-                return (false, backgroundInfo.Image);
+                System.Diagnostics.Debug.WriteLine($"Özel tema okunamadı: {ex.Message}");
+                _customTheme = null;
             }
+            return _customTheme;
         }
 
-        /// <summary>
-        /// Ã–zel tema arkaplanÄ±nÄ± uygular
-        /// </summary>
-        public void ApplyCustomBackground(Image backgroundImage, Grid backgroundOverlay, string backgroundValue)
+        private void ApplyCustomBackground(Image image, Grid overlay, string value, bool applyBarColors)
         {
-            if (string.IsNullOrEmpty(backgroundValue))
-                return;
-
-            try
+            bool hideImage = value.StartsWith("gradient_", StringComparison.Ordinal) || value.StartsWith('#');
+            if (hideImage)
             {
-                if (backgroundValue.EndsWith(".jpg") || backgroundValue.EndsWith(".png"))
-                {
-                    backgroundImage.Source = ImageSource.FromFile(backgroundValue);
-                    backgroundImage.IsVisible = true;
-                    ApplyContrastOverlay(backgroundOverlay, backgroundValue);
-                }
-                else if (backgroundValue.StartsWith("gradient_"))
-                {
-                    backgroundImage.IsVisible = false;
-                    ApplyContrastOverlay(backgroundOverlay, backgroundValue);
-                }
-                else if (backgroundValue.StartsWith("#"))
-                {
-                    backgroundImage.IsVisible = false;
-                    ApplyContrastOverlay(backgroundOverlay, backgroundValue);
-                }
-
-                // Status bar rengini ayarla
-                string statusBarColor = TimeBasedBackgroundConfig.GetStatusBarColorForCustomBackground(backgroundValue);
-                _statusBarService.SetStatusBarColor(statusBarColor);
-                
-                // TabBar rengini ayarla
-                string tabBarColor = TimeBasedBackgroundConfig.GetTabBarColorForCustomBackground(backgroundValue);
-                _tabBarService.SetTabBarColor(tabBarColor);
-
-                System.Diagnostics.Debug.WriteLine($"âœ… Ã–zel arkaplan, status bar ve TabBar uygulandÄ±: {backgroundValue}");
+                if (image.IsVisible) image.IsVisible = false;
             }
-            catch (Exception ex)
+            else
             {
-                System.Diagnostics.Debug.WriteLine($"âŒ Ã–zel arkaplan uygulama hatasÄ±: {ex.Message}");
+                SetImage(image, value);
             }
+
+            SetOverlay(overlay, TimeBasedBackgroundConfig.IsBackgroundBright(value) ? BrightOverlay : DarkOverlay);
+
+            if (applyBarColors)
+                ApplyBarColors(TimeBasedBackgroundConfig.GetStatusBarColorForCustomBackground(value),
+                    TimeBasedBackgroundConfig.GetTabBarColorForCustomBackground(value));
         }
 
-        /// <summary>
-        /// Arkaplan parlaklÄ±ÄŸÄ±na gÃ¶re kontrast overlay uygular
-        /// </summary>
-        private void ApplyContrastOverlay(Grid backgroundOverlay, string backgroundValue)
+        private static void SetImage(Image image, string file)
         {
-            bool isBright = TimeBasedBackgroundConfig.IsBackgroundBright(backgroundValue);
+            // Kaynağı sayfanın kendisinde karşılaştır. Özel temadan dönüşte de geçerlidir.
+            // Paketli WebP dosyaları doğrudan Android drawable önbelleğini kullanır.
+            if (image.Source is not FileImageSource source || source.File != file)
+                image.Source = ImageSource.FromFile(file);
 
-            float overlayOpacity = isBright 
-                ? AppConstants.BRIGHT_OVERLAY_OPACITY 
-                : AppConstants.DARK_OVERLAY_OPACITY;
+            if (!image.IsVisible) image.IsVisible = true;
+        }
 
-            backgroundOverlay.IsVisible = true;
-            backgroundOverlay.Background = new SolidColorBrush(Colors.Black.WithAlpha(overlayOpacity));
+        private static void SetOverlay(Grid overlay, Color? color)
+        {
+            if (color != null && (overlay.Background is not SolidColorBrush brush || !color.Equals(brush.Color)))
+                overlay.Background = new SolidColorBrush(color);
 
-            System.Diagnostics.Debug.WriteLine($"ğŸ¨ Overlay uygulandÄ± - Parlak: {isBright}, Opacity: {overlayOpacity}");
+            bool visible = color != null;
+            if (overlay.IsVisible != visible) overlay.IsVisible = visible;
+        }
+
+        private void ApplyBarColors(string statusBar, string tabBar)
+        {
+            _statusBarService.SetStatusBarColor(statusBar);
+            _tabBarService.SetTabBarColor(tabBar);
         }
     }
 }
-
-

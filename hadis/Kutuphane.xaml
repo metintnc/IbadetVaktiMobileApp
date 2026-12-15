@@ -207,7 +207,7 @@
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="KuranMealButton_Clicked" />
                             </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="14">
                                 <Border Grid.Column="0"
                                         StrokeShape="RoundRectangle 16"
                                         WidthRequest="52"
@@ -273,7 +273,7 @@
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="ArapcaKuranButton_Clicked" />
                             </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="14">
                                 <Border Grid.Column="0"
                                         StrokeShape="RoundRectangle 16"
                                         WidthRequest="52"
@@ -359,7 +359,7 @@
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="IlmihalButton_Clicked" />
                             </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="14">
                                 <Border Grid.Column="0"
                                         StrokeShape="RoundRectangle 16"
                                         WidthRequest="52"
@@ -425,7 +425,7 @@
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="NamazHocasiButton_Clicked" />
                             </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="14">
                                 <Border Grid.Column="0"
                                         StrokeShape="RoundRectangle 16"
                                         WidthRequest="52"

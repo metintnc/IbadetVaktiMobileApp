@@ -43,7 +43,7 @@
                        HorizontalTextAlignment="Center"
                        TextColor="{AppThemeBinding Light=#616161, Dark=#BDBDBD}"
                        Padding="40,0"/>
-                <ActivityIndicator IsRunning="True" 
+                <ActivityIndicator IsRunning="{Binding IsInternetErrorVisible}"
                                    Color="{AppThemeBinding Light=#00796B, Dark=#009688}"
                                    HorizontalOptions="Center"/>
                 <Label Text="Bağlantı bekleniyor..."
@@ -490,7 +490,7 @@
                 <Border.Shadow>
                     <Shadow Brush="Black" Offset="0,6" Radius="18" Opacity="0.3" />
                 </Border.Shadow>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalOptions="Center">
+                <Grid ColumnDefinitions="15,*" ColumnSpacing="10" VerticalOptions="Center">
                     <Path Grid.Column="0"
                           Data="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z"
                           Fill="#67E8F9"

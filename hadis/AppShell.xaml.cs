@@ -1,6 +1,5 @@
 namespace hadis
 {
-    using hadis.Helpers;
     using hadis.Services;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Maui.Platform;
@@ -8,9 +7,6 @@ namespace hadis
     public partial class AppShell : Shell
     {
         private readonly IServiceProvider _serviceProvider;
-        private int _lastTabIndex;
-        private VisualElement? _animatingContent;
-        private const string TabAnimation = "TabEntrance";
         
         public AppShell(IServiceProvider serviceProvider)
         {
@@ -40,41 +36,9 @@ namespace hadis
                 _ => -1
             };
 
-            if (CurrentItem is { } tabs && index >= 0 && index < tabs.Items.Count)
+            if (CurrentItem is { } tabs && index >= 0 && index < tabs.Items.Count
+                && tabs.CurrentItem != tabs.Items[index])
                 tabs.CurrentItem = tabs.Items[index];
-        }
-
-        protected override void OnNavigated(ShellNavigatedEventArgs args)
-        {
-            base.OnNavigated(args);
-            if (CurrentItem is not { } tabs) return;
-
-            int index = tabs.Items.IndexOf(tabs.CurrentItem);
-            if (index < 0) return;
-            int direction = Math.Sign(index - _lastTabIndex);
-            _lastTabIndex = index;
-
-            _animatingContent?.AbortAnimation(TabAnimation);
-            _animatingContent = null;
-            if (direction == 0 || CurrentPage?.FindByName<VisualElement>("MainContentGrid") is not { } content)
-                return;
-
-            // Only the incoming content moves. Shell can accept another tap immediately.
-            double distance = direction * Math.Clamp(Width * 0.055, 16, 28);
-            _animatingContent = content;
-            content.TranslationX = distance;
-            content.Opacity = 0.82;
-            var entrance = new Animation(progress =>
-            {
-                content.TranslationX = distance * (1 - progress);
-                content.Opacity = 0.82 + 0.18 * progress;
-            });
-            entrance.Commit(content, TabAnimation, length: 200, easing: Easing.CubicOut,
-                finished: (_, _) =>
-                {
-                    content.TranslationX = 0;
-                    content.Opacity = 1;
-                });
         }
 
         protected override void OnHandlerChanged()
@@ -85,8 +49,7 @@ namespace hadis
             {
                 var context = Handler.MauiContext;
                 
-                // Yerel platform sarmalayıcılarını (Handler/Fragment/ViewController) önceden oluşturarak
-                // ilk tıklamadaki saliselik takılmayı tamamen sıfırla.
+                // Sayfa handler'larını hazırla. Sekme fragment'lerini Shell yönetir.
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     try

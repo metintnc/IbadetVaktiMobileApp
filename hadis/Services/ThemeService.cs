@@ -1,6 +1,5 @@
 ﻿using hadis.Helpers;
 using hadis.Models;
-using System.Text.Json;
 
 namespace hadis.Services
 {
@@ -36,6 +35,7 @@ namespace hadis.Services
         /// Özel temayı tüm border'lara uygular
         /// </summary>
         public void ApplyCustomTheme(
+            CustomTheme? theme,
             Border mainBorder, Label namazIsmi, Label kalan, Label konum,
             Border imsakBorder, Label imsakYazi, Label imsakVakit,
             Border gunesBorder, Label gunesYazi, Label gunesVakit,
@@ -45,9 +45,7 @@ namespace hadis.Services
             Border yatsiBorder, Label yatsiYazi, Label yatsiVakit,
             Border ayetBorder, Label gununAyeti)
         {
-            string customThemeJson = Preferences.Default.Get(AppConstants.PREF_CUSTOM_THEME, string.Empty);
-
-            if (string.IsNullOrEmpty(customThemeJson))
+            if (theme == null)
             {
                 ResetToDefaultStyles(mainBorder, namazIsmi, kalan, konum,
                     imsakBorder, imsakYazi, imsakVakit,
@@ -62,31 +60,27 @@ namespace hadis.Services
 
             try
             {
-                var theme = JsonSerializer.Deserialize<CustomTheme>(customThemeJson);
-                if (theme != null)
-                {
-                    // Ana Border
-                    ApplyMainFrameTheme(mainBorder, namazIsmi, kalan, konum, theme);
+                // Ana Border
+                ApplyMainFrameTheme(mainBorder, namazIsmi, kalan, konum, theme);
 
-                    // Namaz vakitleri border'ları
-                    var smallBaseColor = Color.FromArgb(theme.SmallFrameBackground);
-                    var smallBorderColor = Color.FromArgb(theme.SmallFrameBorder);
-                    var smallTextColor = Color.FromArgb(theme.SmallFrameText);
+                // Namaz vakitleri border'ları
+                var smallBaseColor = Color.FromArgb(theme.SmallFrameBackground);
+                var smallBorderColor = Color.FromArgb(theme.SmallFrameBorder);
+                var smallTextColor = Color.FromArgb(theme.SmallFrameText);
 
-                    ApplyPrayerTimeBorders(
-                        imsakBorder, imsakYazi, imsakVakit,
-                        gunesBorder, gunesYazi, gunesVakit,
-                        ogleBorder, ogleYazi, ogleVakit,
-                        ikindiBorder, ikindiYazi, ikindiVakit,
-                        aksamBorder, aksamYazi, aksamVakit,
-                        yatsiBorder, yatsiYazi, yatsiVakit,
-                        smallBorderColor, smallTextColor, smallBaseColor);
+                ApplyPrayerTimeBorders(
+                    imsakBorder, imsakYazi, imsakVakit,
+                    gunesBorder, gunesYazi, gunesVakit,
+                    ogleBorder, ogleYazi, ogleVakit,
+                    ikindiBorder, ikindiYazi, ikindiVakit,
+                    aksamBorder, aksamYazi, aksamVakit,
+                    yatsiBorder, yatsiYazi, yatsiVakit,
+                    smallBorderColor, smallTextColor, smallBaseColor);
 
-                    // Ayet Border
-                    ApplyAyetFrameTheme(ayetBorder, gununAyeti, theme);
+                // Ayet Border
+                ApplyAyetFrameTheme(ayetBorder, gununAyeti, theme);
 
-                    System.Diagnostics.Debug.WriteLine("✅ Özel tema başarıyla uygulandı");
-                }
+                System.Diagnostics.Debug.WriteLine("✅ Özel tema başarıyla uygulandı");
             }
             catch (Exception ex)
             {
