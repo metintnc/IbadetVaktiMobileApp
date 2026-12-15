@@ -172,8 +172,7 @@
                                 BackgroundColor="#66000000"
                                 Padding="2">
                             <BoxView x:Name="IlerlemeIbresi"
-                                     AnchorX="0"
-                                     ScaleX="0"
+                                     SizeChanged="OnProgressBarSizeChanged"
                                      HorizontalOptions="Fill"
                                      CornerRadius="4">
                                 <BoxView.Background>
