@@ -25,17 +25,24 @@ namespace hadis.Platforms.Android
     {
         public override async void OnUpdate(Context? context, AppWidgetManager? appWidgetManager, int[]? appWidgetIds)
         {
-            if (context == null || appWidgetManager == null || appWidgetIds == null)
-                return;
-
-            var pending = GoAsync();
             try
             {
-                await Task.WhenAll(appWidgetIds.Select(id => UpdateAppWidgetAsync(context, appWidgetManager, id)));
+                if (context == null || appWidgetManager == null || appWidgetIds == null)
+                    return;
+
+                var pending = GoAsync();
+                try
+                {
+                    await Task.WhenAll(appWidgetIds.Select(id => UpdateAppWidgetAsync(context, appWidgetManager, id)));
+                }
+                finally
+                {
+                    pending?.Finish();
+                }
             }
-            finally
+            catch (Exception ex)
             {
-                pending?.Finish();
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 

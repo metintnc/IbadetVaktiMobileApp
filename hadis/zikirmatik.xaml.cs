@@ -1,3 +1,4 @@
+using hadis.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -109,6 +110,18 @@ namespace hadis
         }
 
         private async void zikirbutton_Clicked(object sender, EventArgs e)
+        {
+            try
+            {
+                await CountZikirAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+
+        private async Task CountZikirAsync()
         {
             // 1. Görsel animasyonu anında başlat (Fire-and-forget)
             _ = AnimateButton();
@@ -301,30 +314,38 @@ namespace hadis
 
             MainThread.BeginInvokeOnMainThread(async () =>
             {
-                await Shell.Current.GoToAsync("//MainPage");
+                try { await Shell.Current.GoToAsync("//MainPage"); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
             });
             return true;
         }
 
         private async void OnSaveTarget_Clicked(object sender, EventArgs e)
         {
-            HedefEntry.IsEnabled = false;
-            HedefEntry.IsEnabled = true;
-            HedefEntry.Unfocus();
+            try
+            {
+                HedefEntry.IsEnabled = false;
+                HedefEntry.IsEnabled = true;
+                HedefEntry.Unfocus();
 
-            if (!string.IsNullOrEmpty(HedefEntry.Text) && int.TryParse(HedefEntry.Text, out int yeniHedef) && yeniHedef > 0)
-            {
-                hedef = yeniHedef;
-                HedefLabel.Text = $"Hedef: {hedef}";
-                Preferences.Default.Set("ZikirHedef", hedef);
-                UpdateProgress();
-                await AnimateProgressUpdate();
-                TargetSelectionOverlay.IsVisible = false;
+                if (!string.IsNullOrEmpty(HedefEntry.Text) && int.TryParse(HedefEntry.Text, out int yeniHedef) && yeniHedef > 0)
+                {
+                    hedef = yeniHedef;
+                    HedefLabel.Text = $"Hedef: {hedef}";
+                    Preferences.Default.Set("ZikirHedef", hedef);
+                    UpdateProgress();
+                    await AnimateProgressUpdate();
+                    TargetSelectionOverlay.IsVisible = false;
+                }
+                else
+                {
+                    HedefEntry.Text = "";
+                    HedefEntry.Placeholder = "Geçerli sayı girin!";
+                }
             }
-            else
+            catch (Exception ex)
             {
-                HedefEntry.Text = "";
-                HedefEntry.Placeholder = "Geçerli sayı girin!";
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
@@ -406,7 +427,14 @@ namespace hadis
 
         private async void Istatistik_Clicked(object sender, EventArgs e)
         {
-            await Navigation.PushAsync(new IstatistikPage());
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => new IstatistikPage());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
     }
 }

@@ -45,8 +45,15 @@ namespace hadis
 
         private async void OnBackButtonClicked(object sender, EventArgs e)
         {
-            if (Navigation.NavigationStack.Count > 1)
-                await Navigation.PopAsync();
+            try
+            {
+                if (Navigation.NavigationStack.Count > 1)
+                    await Navigation.PopAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         protected override bool OnBackButtonPressed()
@@ -55,7 +62,8 @@ namespace hadis
             {
                 MainThread.BeginInvokeOnMainThread(async () =>
                 {
-                    await Navigation.PopAsync();
+                    try { await Navigation.PopAsync(); }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
                 });
                 return true;
             }

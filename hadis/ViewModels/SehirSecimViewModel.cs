@@ -322,47 +322,61 @@ namespace hadis.ViewModels
 
         private async void SwitchToDistricts(City city)
         {
-            if (TurkeyDistricts.All.TryGetValue(city.Name, out var districts))
+            try
             {
-                _selectedCityForDistrict = city;
-                _isSelectingDistrict = true;
+                if (_selectedCountryName == "Türkiye" && TurkeyDistricts.All.TryGetValue(city.Name, out var districts))
+                {
+                    _selectedCityForDistrict = city;
+                    _isSelectingDistrict = true;
 
-                Title = $"{city.Name} - İlçe Seç";
-                SearchText = "";
-                SearchPlaceholder = "İlçe ara...";
+                    Title = $"{city.Name} - İlçe Seç";
+                    SearchText = "";
+                    SearchPlaceholder = "İlçe ara...";
 
-                await Task.Delay(50); // Prevent MAUI CollectionView binding crash from rapid double-updates due to SearchText
+                    await Task.Delay(50); // Prevent MAUI CollectionView binding crash from rapid double-updates due to SearchText
 
-                var districtObjs = districts.OrderBy(d => d).Select(d => new City(d, 0, 0)).ToList();
-                FilteredCities = new ObservableCollection<City>(districtObjs);
+                    var districtObjs = districts.OrderBy(d => d).Select(d => new City(d, 0, 0)).ToList();
+                    FilteredCities = new ObservableCollection<City>(districtObjs);
+                }
+                else
+                {
+                    _selectedCityForDistrict = city;
+                    await FinalizeSelection(city);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                _selectedCityForDistrict = city;
-                _ = FinalizeSelection(city);
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void SwitchToCities()
         {
-            _isSelectingCountry = false;
-            _isSelectingDistrict = false;
-            _selectedCityForDistrict = null;
-            
-            Title = "Konum Se\u00e7";
-            SearchText = "";
-            SearchPlaceholder = "Şehir ara...";
-
-            _allCities = _selectedCountryName switch
+            try
             {
-                "Azerbaycan" => _azerbaijanCities,
-                "Almanya" => _germanyCities,
-                "Suudi Arabistan" => _saudiArabiaCities,
-                _ => _turkeyCities
-            };
+                _isSelectingCountry = false;
+                _isSelectingDistrict = false;
+                _selectedCityForDistrict = null;
+                
+                Title = "Konum Se\u00e7";
+                SearchText = "";
+                SearchPlaceholder = "Şehir ara...";
 
-            await Task.Delay(50); // Prevent MAUI UI freeze
-            FilteredCities = new ObservableCollection<City>(_allCities.OrderBy(c => c.Name));
+                _allCities = _selectedCountryName switch
+                {
+                    "Azerbaycan" => _azerbaijanCities,
+                    "Almanya" => _germanyCities,
+                    "Suudi Arabistan" => _saudiArabiaCities,
+                    _ => _turkeyCities
+                };
+
+                await Task.Delay(50); // Prevent MAUI UI freeze
+                FilteredCities = new ObservableCollection<City>(_allCities.OrderBy(c => c.Name));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async Task FinalizeSelection(City selection)
@@ -377,12 +391,13 @@ namespace hadis.ViewModels
             double longitude = hasOwnCoordinates ? selection.Longitude : _selectedCityForDistrict.Longitude;
 
             var mevcutAnaSehir = Preferences.Default.Get("ManuelSehir", string.Empty);
+            var country = LocationCountry.Normalize(_selectedCountryName);
             
             if (string.IsNullOrEmpty(mevcutAnaSehir))
             {
                 Preferences.Default.Set("ManuelSehir", _selectedCityForDistrict.Name);
                 Preferences.Default.Set("ManuelIlce", selection.Name);
-                Preferences.Default.Set("ManuelUlke", _selectedCountryName ?? "Türkiye");
+                Preferences.Default.Set("ManuelUlke", country);
                 Preferences.Default.Set("ManuelLatitude", latitude);
                 Preferences.Default.Set("ManuelLongitude", longitude);
                 Preferences.Default.Set("OtomatikKonum", false);
@@ -394,7 +409,7 @@ namespace hadis.ViewModels
             }
             else
             {
-                SaveAddedCity(_selectedCityForDistrict.Name, selection.Name, _selectedCountryName ?? "Türkiye", latitude, longitude);
+                SaveAddedCity(_selectedCityForDistrict.Name, selection.Name, country, latitude, longitude);
             }
             
             _prayerTimesService.ClearCache();
@@ -455,7 +470,7 @@ namespace hadis.ViewModels
                 {
                     // Reverse Geocoding...
                     string cityName = null;
-                    string countryName = null;
+                    string countryName = "Türkiye";
                     try
                     {
                         var placemarks = await Geocoding.Default.GetPlacemarksAsync(location.Latitude, location.Longitude);
@@ -463,23 +478,19 @@ namespace hadis.ViewModels
                         if (placemark != null)
                         {
                             cityName = placemark.AdminArea;
-                            countryName = placemark.CountryName;
+                            countryName = LocationCountry.FromPlacemark(placemark);
                         }
                     }
                     catch { }
 
                     // Determine the correct list based on the country
-                    List<City> searchList = _turkeyCities; // default
-
-                    if (!string.IsNullOrEmpty(countryName))
+                    var searchList = countryName switch
                     {
-                        if (countryName.IndexOf("Azerbaijan", StringComparison.OrdinalIgnoreCase) >= 0 || countryName.IndexOf("Azerbaycan", StringComparison.OrdinalIgnoreCase) >= 0)
-                            searchList = _azerbaijanCities;
-                        else if (countryName.IndexOf("Germany", StringComparison.OrdinalIgnoreCase) >= 0 || countryName.IndexOf("Almanya", StringComparison.OrdinalIgnoreCase) >= 0)
-                            searchList = _germanyCities;
-                        else if (countryName.IndexOf("Saudi", StringComparison.OrdinalIgnoreCase) >= 0 || countryName.IndexOf("Arabia", StringComparison.OrdinalIgnoreCase) >= 0)
-                            searchList = _saudiArabiaCities;
-                    }
+                        "Azerbaycan" => _azerbaijanCities,
+                        "Almanya" => _germanyCities,
+                        "Suudi Arabistan" => _saudiArabiaCities,
+                        _ => _turkeyCities
+                    };
 
                     City foundCity = null;
                     if (!string.IsNullOrEmpty(cityName))
@@ -501,7 +512,7 @@ namespace hadis.ViewModels
                     if (foundCity != null)
                     {
                         _selectedCityForDistrict = foundCity; // Set context
-                        await FinalizeSelectionAuto(foundCity, location.Latitude, location.Longitude);
+                        await FinalizeSelectionAuto(countryName, location.Latitude, location.Longitude);
                     }
                     else
                     {
@@ -523,7 +534,7 @@ namespace hadis.ViewModels
             }
         }
 
-        private async Task FinalizeSelectionAuto(City city, double lat, double lon)
+        private async Task FinalizeSelectionAuto(string country, double lat, double lon)
         {
             var mevcutAnaSehir = Preferences.Default.Get("ManuelSehir", string.Empty);
             var mevcutAnaIlce = Preferences.Default.Get("ManuelIlce", string.Empty);
@@ -545,7 +556,7 @@ namespace hadis.ViewModels
             // Sadece Otomatik Konum modu genel olarak aktif ediliyor.
             Preferences.Default.Remove("ManuelSehir");
             Preferences.Default.Remove("ManuelIlce");
-            Preferences.Default.Remove("ManuelUlke");
+            Preferences.Default.Set("ManuelUlke", country);
             
             Preferences.Default.Set("ManuelLatitude", lat);
             Preferences.Default.Set("ManuelLongitude", lon);
@@ -575,7 +586,8 @@ namespace hadis.ViewModels
 
                 var existing = addedCities.FirstOrDefault(x =>
                     x.Sehir.Equals(sehir, StringComparison.OrdinalIgnoreCase) &&
-                    x.Ilce.Equals(ilce, StringComparison.OrdinalIgnoreCase));
+                    x.Ilce.Equals(ilce, StringComparison.OrdinalIgnoreCase) &&
+                    LocationCountry.Normalize(x.Ulke) == LocationCountry.Normalize(ulke));
 
                 if (existing != null)
                 {
@@ -587,7 +599,7 @@ namespace hadis.ViewModels
                 {
                     Sehir = sehir,
                     Ilce = ilce,
-                    Ulke = ulke,
+                    Ulke = LocationCountry.Normalize(ulke),
                     Latitude = latitude,
                     Longitude = longitude
                 });

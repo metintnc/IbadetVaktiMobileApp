@@ -1,3 +1,4 @@
+using hadis.Helpers;
 using hadis.Services;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,56 +62,106 @@ namespace hadis
 
         private async void TemaButton_Clicked(object sender, TappedEventArgs e)
         {
-            var page = _serviceProvider.GetRequiredService<TemaAyarlari>();
-            await Navigation.PushAsync(page);
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<TemaAyarlari>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void BildirimButton_Clicked(object sender, TappedEventArgs e)
         {
-            var page = _serviceProvider.GetRequiredService<BildirimAyarlari>();
-            await Navigation.PushAsync(page);
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<BildirimAyarlari>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void WidgetButton_Clicked(object sender, TappedEventArgs e)
         {
-            await DisplayAlert("Bilgi", "Widget özelliği yapım aşamasındadır. Yakında eklenecektir!", "Tamam");
+            try
+            {
+                await DisplayAlert("Bilgi", "Widget özelliği yapım aşamasındadır. Yakında eklenecektir!", "Tamam");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void KonumButton_Clicked(object sender, TappedEventArgs e)
         {
-            var page = _serviceProvider.GetRequiredService<KonumPage>();
-            await Navigation.PushAsync(page);
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<KonumPage>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void GizlilikPolitikasi_Tapped(object sender, TappedEventArgs e)
         {
-            string privacyUrl = "https://metintnc.github.io/namazvakti-privacy";
             try
             {
-                await Browser.Default.OpenAsync(privacyUrl, BrowserLaunchMode.SystemPreferred);
+                string privacyUrl = "https://metintnc.github.io/namazvakti-privacy";
+                try
+                {
+                    await Browser.Default.OpenAsync(privacyUrl, BrowserLaunchMode.SystemPreferred);
+                }
+                catch (Exception)
+                {
+                    await DisplayAlert("Hata", "Gizlilik politikası sayfası açılamadı.", "Tamam");
+                }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await DisplayAlert("Hata", "Gizlilik politikası sayfası açılamadı.", "Tamam");
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void YakinCamilerButton_Clicked(object sender, TappedEventArgs e)
         {
-            var page = _serviceProvider.GetRequiredService<YakindakiCamiler>();
-            await Navigation.PushAsync(page);
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<YakindakiCamiler>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void HicriTakvimButton_Clicked(object sender, TappedEventArgs e)
         {
-            var page = _serviceProvider.GetRequiredService<HicriTakvim>();
-            await Navigation.PushAsync(page);
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<HicriTakvim>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void KuranButton_Clicked(object sender, TappedEventArgs e)
         {
-            var page = _serviceProvider.GetRequiredService<Kuran>();
-            await Navigation.PushAsync(page);
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<Kuran>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         protected override bool OnBackButtonPressed()
@@ -118,7 +169,8 @@ namespace hadis
             // Ana sayfaya (Vakitler) dön
             MainThread.BeginInvokeOnMainThread(async () =>
             {
-                await Shell.Current.GoToAsync("//MainPage");
+                try { await Shell.Current.GoToAsync("//MainPage"); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
             });
             return true;
         }

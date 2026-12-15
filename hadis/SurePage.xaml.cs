@@ -73,55 +73,76 @@ namespace hadis
 
         private async void Ayahs_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
-            if (!_scrollRestored && _pendingScrollPercent.HasValue && _collectionView != null && _collectionView.ItemsSource is System.Collections.ICollection items && items.Count > 0)
+            try
             {
-                await Task.Delay(30); // UI'nın yüklenmesini bekle
-                int targetIndex = (int)(_pendingScrollPercent.Value * (items.Count - 1));
-                if (targetIndex < 0) targetIndex = 0;
-                if (targetIndex >= items.Count) targetIndex = items.Count - 1;
-                _collectionView.ScrollTo(targetIndex, position: ScrollToPosition.Start, animate: false);
-                _scrollRestored = true;
+                if (!_scrollRestored && _pendingScrollPercent.HasValue && _collectionView != null && _collectionView.ItemsSource is System.Collections.ICollection items && items.Count > 0)
+                {
+                    await Task.Delay(30); // UI'nın yüklenmesini bekle
+                    int targetIndex = (int)(_pendingScrollPercent.Value * (items.Count - 1));
+                    if (targetIndex < 0) targetIndex = 0;
+                    if (targetIndex >= items.Count) targetIndex = items.Count - 1;
+                    _collectionView.ScrollTo(targetIndex, position: ScrollToPosition.Start, animate: false);
+                    _scrollRestored = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void OnBackButtonClicked(object sender, EventArgs e)
         {
-            if (Navigation.NavigationStack.Count > 1)
-                await Navigation.PopAsync();
+            try
+            {
+                if (Navigation.NavigationStack.Count > 1)
+                    await Navigation.PopAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void OnSaveAyahClicked(object sender, EventArgs e)
         {
-            if (sender is ImageButton button && button.CommandParameter is Ayah ayah)
+            try
             {
-                // Toggle Logic
-                if (ayah.IsSaved)
+                if (sender is ImageButton button && button.CommandParameter is Ayah ayah)
                 {
-                     // Remove Logic
-                     var ayahToRemove = new SavedAyah { SureNo = _sureNo, Number = ayah.Number };
-                     await SavedAyahsService.RemoveAyahAsync(ayahToRemove);
-                     
-                     ayah.IsSaved = false;
-                     // UI automatically updates due to INotifyPropertyChanged
-                     return;
+                    // Toggle Logic
+                    if (ayah.IsSaved)
+                    {
+                         // Remove Logic
+                         var ayahToRemove = new SavedAyah { SureNo = _sureNo, Number = ayah.Number };
+                         await SavedAyahsService.RemoveAyahAsync(ayahToRemove);
+                         
+                         ayah.IsSaved = false;
+                         // UI automatically updates due to INotifyPropertyChanged
+                         return;
+                    }
+
+                    // Save Logic
+                    var savedAyah = new SavedAyah
+                    {
+                        Number = ayah.Number,
+                        ArabicText = ayah.ArabicText,
+                        Translation = ayah.Translation,
+                        Transliteration = ayah.Transliteration,
+                        SureNo = _sureNo,
+                        SureName = _viewModel.SureTitle,
+                        SavedDate = DateTime.Now
+                    };
+
+                    await SavedAyahsService.SaveAyahAsync(savedAyah);
+                    
+                    ayah.IsSaved = true;
+                    // UI automatically updates due to INotifyPropertyChanged
                 }
-
-                // Save Logic
-                var savedAyah = new SavedAyah
-                {
-                    Number = ayah.Number,
-                    ArabicText = ayah.ArabicText,
-                    Translation = ayah.Translation,
-                    Transliteration = ayah.Transliteration,
-                    SureNo = _sureNo,
-                    SureName = _viewModel.SureTitle,
-                    SavedDate = DateTime.Now
-                };
-
-                await SavedAyahsService.SaveAyahAsync(savedAyah);
-                
-                ayah.IsSaved = true;
-                // UI automatically updates due to INotifyPropertyChanged
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
     }
