@@ -3,12 +3,20 @@ using System.Globalization;
 namespace hadis.Helpers
 {
     /// <summary>
-    /// UmAlQuraCalendar kullanarak dinamik ve süresiz olarak Hicri tarih hesaplayan yardımcı sınıf.
+    /// UmAlQuraCalendar kullanarak Hicri tarih hesaplayan yardımcı sınıf.
     /// Manuel yıl/ay tablosu tutma gereksinimini ortadan kaldırır.
     /// </summary>
     public static class DiyanetHicriHelper
     {
         private static readonly UmAlQuraCalendar _calendar = new();
+        private static readonly int MinYear = _calendar.GetYear(_calendar.MinSupportedDateTime);
+        private static readonly int MaxYear = _calendar.GetYear(_calendar.MaxSupportedDateTime);
+
+        public static bool IsSupported(DateTime date) =>
+            date >= _calendar.MinSupportedDateTime && date <= _calendar.MaxSupportedDateTime;
+
+        public static bool IsSupportedMonth(int year, int month) =>
+            year >= MinYear && year <= MaxYear && month is >= 1 and <= 12;
 
         public static readonly string[] HicriAylar =
         {
@@ -22,17 +30,9 @@ namespace hadis.Helpers
         /// </summary>
         public static (int Gun, int Ay, int Yil) GetHicriTarih(DateTime miladi)
         {
-            try
-            {
-                int gun = _calendar.GetDayOfMonth(miladi);
-                int ay = _calendar.GetMonth(miladi);
-                int yil = _calendar.GetYear(miladi);
-                return (gun, ay, yil);
-            }
-            catch
-            {
-                return (1, 1, 1);
-            }
+            if (miladi < _calendar.MinSupportedDateTime) miladi = _calendar.MinSupportedDateTime;
+            if (miladi > _calendar.MaxSupportedDateTime) miladi = _calendar.MaxSupportedDateTime;
+            return (_calendar.GetDayOfMonth(miladi), _calendar.GetMonth(miladi), _calendar.GetYear(miladi));
         }
 
         /// <summary>
@@ -40,16 +40,9 @@ namespace hadis.Helpers
         /// </summary>
         public static string GetHicriTarihFormatli(DateTime miladi)
         {
-            try
-            {
-                var (gun, ay, yil) = GetHicriTarih(miladi);
-                string ayAdi = HicriAylar[ay - 1];
-                return $"🌙 {gun} {ayAdi} {yil}";
-            }
-            catch
-            {
-                return "";
-            }
+            if (!IsSupported(miladi)) return "🌙 —";
+            var (gun, ay, yil) = GetHicriTarih(miladi);
+            return $"🌙 {gun} {HicriAylar[ay - 1]} {yil}";
         }
 
         /// <summary>
@@ -57,14 +50,7 @@ namespace hadis.Helpers
         /// </summary>
         public static int GetDaysInMonth(int yil, int ay)
         {
-            try
-            {
-                return _calendar.GetDaysInMonth(yil, ay);
-            }
-            catch
-            {
-                return 30;
-            }
+            return IsSupportedMonth(yil, ay) ? _calendar.GetDaysInMonth(yil, ay) : 0;
         }
 
         /// <summary>
@@ -72,14 +58,8 @@ namespace hadis.Helpers
         /// </summary>
         public static DateTime HicriToMiladi(int yil, int ay, int gun)
         {
-            try
-            {
-                return _calendar.ToDateTime(yil, ay, gun, 0, 0, 0, 0);
-            }
-            catch
-            {
-                return DateTime.MinValue;
-            }
+            if (gun < 1 || gun > GetDaysInMonth(yil, ay)) return DateTime.MinValue;
+            return _calendar.ToDateTime(yil, ay, gun, 0, 0, 0, 0);
         }
     }
 }

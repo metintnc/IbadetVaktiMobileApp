@@ -1,3 +1,4 @@
+using hadis.Helpers;
 using hadis.Models;
 using hadis.Services;
 using System.Linq;
@@ -124,9 +125,16 @@ namespace hadis
 
         private async void OkumayaDevamEt_Clicked(object sender, EventArgs e)
         {
-            var sonSureNo = Preferences.Default.Get("KuranSonSureNo", 1);
-            if (sonSureNo <= 0) sonSureNo = 1;
-            await Navigation.PushAsync(new SurePage(sonSureNo, _quranApiService));
+            try
+            {
+                var sonSureNo = Preferences.Default.Get("KuranSonSureNo", 1);
+                if (sonSureNo <= 0) sonSureNo = 1;
+                await NavigationGuard.PushAsync(Navigation, () => new SurePage(sonSureNo, _quranApiService));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private void SearchEntry_TextChanged(object sender, TextChangedEventArgs e)
@@ -200,12 +208,19 @@ namespace hadis
 
         private async void QuickSure_Clicked(object sender, TappedEventArgs e)
         {
-            if (e.Parameter is string str && int.TryParse(str, out int sureNo))
+            try
             {
-                Preferences.Default.Set("KuranSonSureNo", sureNo);
-                Preferences.Default.Set("KuranSonAyetNo", 1);
-                SonOkunanYukle();
-                await Navigation.PushAsync(new SurePage(sureNo, _quranApiService));
+                if (e.Parameter is string str && int.TryParse(str, out int sureNo))
+                {
+                    Preferences.Default.Set("KuranSonSureNo", sureNo);
+                    Preferences.Default.Set("KuranSonAyetNo", 1);
+                    SonOkunanYukle();
+                    await NavigationGuard.PushAsync(Navigation, () => new SurePage(sureNo, _quranApiService));
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
@@ -217,31 +232,59 @@ namespace hadis
 
         private async void SureItem_Tapped(object sender, TappedEventArgs e)
         {
-            if (e.Parameter is int sureNo)
+            try
             {
-                Preferences.Default.Set("KuranSonSureNo", sureNo);
-                Preferences.Default.Set("KuranSonAyetNo", 1);
-                SonOkunanYukle();
-                await Navigation.PushAsync(new SurePage(sureNo, _quranApiService));
+                if (e.Parameter is int sureNo)
+                {
+                    Preferences.Default.Set("KuranSonSureNo", sureNo);
+                    Preferences.Default.Set("KuranSonAyetNo", 1);
+                    SonOkunanYukle();
+                    await NavigationGuard.PushAsync(Navigation, () => new SurePage(sureNo, _quranApiService));
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void CuzItem_Tapped(object sender, TappedEventArgs e)
         {
-            if (e.Parameter is int startPage)
+            try
             {
-                await Navigation.PushAsync(new KuranOkumaPage(_quranApiService, startPage));
+                if (e.Parameter is int startPage)
+                {
+                    await NavigationGuard.PushAsync(Navigation, () => new KuranOkumaPage(_quranApiService, startPage));
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void MushafAc_Clicked(object sender, TappedEventArgs e)
         {
-            await Navigation.PushAsync(new KuranOkumaPage(_quranApiService, 1));
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => new KuranOkumaPage(_quranApiService, 1));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void KaydedilenlerButonu_Clicked(object sender, TappedEventArgs e)
         {
-            await Navigation.PushAsync(new KaydedilenlerPage(_quranApiService));
+            try
+            {
+                await NavigationGuard.PushAsync(Navigation, () => new KaydedilenlerPage(_quranApiService));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private void CheckDownloadStatus()
@@ -278,6 +321,18 @@ namespace hadis
         }
 
         private async void DownloadButton_Clicked(object sender, EventArgs e)
+        {
+            try
+            {
+                await DownloadQuranAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+
+        private async Task DownloadQuranAsync()
         {
             if (Connectivity.NetworkAccess != NetworkAccess.Internet)
             {
@@ -326,7 +381,8 @@ namespace hadis
 
             MainThread.BeginInvokeOnMainThread(async () =>
             {
-                await Navigation.PopAsync();
+                try { await Navigation.PopAsync(); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
             });
             return true;
         }
@@ -345,24 +401,31 @@ namespace hadis
 
         private async void OnSelectMeal_Clicked(object sender, EventArgs e)
         {
-            if (sender is Button btn && btn.CommandParameter is string authorId)
+            try
             {
-                var currentAuthor = Preferences.Default.Get("MealAuthorId", "11");
-                if (currentAuthor == authorId)
+                if (sender is Button btn && btn.CommandParameter is string authorId)
                 {
+                    var currentAuthor = Preferences.Default.Get("MealAuthorId", "11");
+                    if (currentAuthor == authorId)
+                    {
+                        MealSelectionOverlay.IsVisible = false;
+                        return;
+                    }
+
+                    Preferences.Default.Set("MealAuthorId", authorId);
+                    var mealName = MealIsimleri.TryGetValue(authorId, out var name) ? name : "Bilinmiyor";
+                    AktifMealLabel.Text = $"Aktif: {mealName}";
+                    AktifMealTabLabel.Text = mealName;
+
                     MealSelectionOverlay.IsVisible = false;
-                    return;
+                    CheckDownloadStatus();
+
+                    await DisplayAlert("Meal Değiştirildi", $"Meal: {mealName}\n\nSureleri açtığınızda yeni mealle yüklenecektir.", "Tamam");
                 }
-
-                Preferences.Default.Set("MealAuthorId", authorId);
-                var mealName = MealIsimleri.TryGetValue(authorId, out var name) ? name : "Bilinmiyor";
-                AktifMealLabel.Text = $"Aktif: {mealName}";
-                AktifMealTabLabel.Text = mealName;
-
-                MealSelectionOverlay.IsVisible = false;
-                CheckDownloadStatus();
-
-                await DisplayAlert("Meal Değiştirildi", $"Meal: {mealName}\n\nSureleri açtığınızda yeni mealle yüklenecektir.", "Tamam");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
     }

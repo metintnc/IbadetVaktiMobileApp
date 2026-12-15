@@ -4,7 +4,7 @@ namespace hadis.Models
     {
         public string Sehir { get; set; } = string.Empty;
         public string Ilce { get; set; } = string.Empty;
-        public string Ulke { get; set; } = "Türkiye";
+        public string Ulke { get; set; } = "TÃ¼rkiye";
         public double Latitude { get; set; }
         public double Longitude { get; set; }
     }

@@ -16,20 +16,27 @@ namespace hadis
 
         private async void OnWebViewNavigating(object sender, WebNavigatingEventArgs e)
         {
-            // Google Maps veya harici linkleri yakalayıp dış tarayıcıda aç
-            if (e.Url != null && (e.Url.StartsWith("https://www.google.com/maps") || 
-                                  e.Url.StartsWith("https://maps.google.com") ||
-                                  e.Url.StartsWith("geo:")))
+            try
             {
-                e.Cancel = true; // WebView içinde açma
-                try
+                // Google Maps veya harici linkleri yakalayıp dış tarayıcıda aç
+                if (e.Url != null && (e.Url.StartsWith("https://www.google.com/maps") || 
+                                      e.Url.StartsWith("https://maps.google.com") ||
+                                      e.Url.StartsWith("geo:")))
                 {
-                    await Launcher.Default.OpenAsync(new Uri(e.Url));
+                    e.Cancel = true; // WebView içinde açma
+                    try
+                    {
+                        await Launcher.Default.OpenAsync(new Uri(e.Url));
+                    }
+                    catch
+                    {
+                        await DisplayAlert("Hata", "Harita uygulaması açılamadı.", "Tamam");
+                    }
                 }
-                catch
-                {
-                    await DisplayAlert("Hata", "Harita uygulaması açılamadı.", "Tamam");
-                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 

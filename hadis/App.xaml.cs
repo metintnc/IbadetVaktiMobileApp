@@ -60,10 +60,18 @@ namespace hadis
         /// <summary>
         /// Uygulama ön plana geldiğinde
         /// </summary>
-        private void OnWindowResumed(object? sender, EventArgs e)
+        private async void OnWindowResumed(object? sender, EventArgs e)
         {
-            System.Diagnostics.Debug.WriteLine("📱 Uygulama ön plana geldi");
-            // PersistentNotificationUpdater MainPage tarafından yeniden başlatılacak
+            try
+            {
+                System.Diagnostics.Debug.WriteLine("📱 Uygulama ön plana geldi");
+                if (sender is Window { Page: Shell shell } && shell.CurrentPage is hadis.MainPage page)
+                    await page.RefreshOnResumeAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         /// <summary>

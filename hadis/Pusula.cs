@@ -75,8 +75,16 @@ namespace hadis
                 return;
             }
             Compass.Default.ReadingChanged += PusulaVerisiGeldi;
-            Compass.Default.Start(SensorSpeed.UI);
-            _pusulaAktifMi = true;
+            try
+            {
+                Compass.Default.Start(SensorSpeed.UI);
+                _pusulaAktifMi = true;
+            }
+            catch
+            {
+                Compass.Default.ReadingChanged -= PusulaVerisiGeldi;
+                throw;
+            }
         }
         public void PusulaVerisiGeldi(object? sender, CompassChangedEventArgs e)
         {
@@ -92,8 +100,8 @@ namespace hadis
                 return;
             }
             Compass.Default.ReadingChanged -= PusulaVerisiGeldi;
-            Compass.Default.Stop();
             _pusulaAktifMi = false;
+            Compass.Default.Stop();
         }
     }
 }

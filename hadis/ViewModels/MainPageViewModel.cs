@@ -18,6 +18,9 @@ namespace hadis.ViewModels
         private Dictionary<string, DateTime>? _namazVakitleri;
         private (string City, string District, string Country, double? Lat, double? Lon, bool Primary) _displayedLocation;
         private DateTime _nextRefreshAttempt;
+        private DateTime _displayedDate;
+        private int _requestVersion;
+        private bool _loadingPrayerTimes;
         private bool _refreshingDay;
         private bool _prefetchDone;
         private bool _disposed;
@@ -148,6 +151,26 @@ namespace hadis.ViewModels
             UpdateCountdown();
         }
 
+        public void ResumeCountdown(bool reloadingPrimary)
+        {
+            if (_disposed) return;
+            _timer.Stop();
+            _timer.Start();
+            _nextRefreshAttempt = default;
+            UpdateCountdown(allowRefresh: !reloadingPrimary);
+        }
+
+        // Konum çözümleme ve vakit yükleme aynı isteğin parçalarıdır.
+        private int BeginPrayerRequest()
+        {
+            int version = Interlocked.Increment(ref _requestVersion);
+            if (_loadingPrayerTimes) SetLocationRefreshState(false, string.Empty);
+            _loadingPrayerTimes = true;
+            return version;
+        }
+
+        private bool IsCurrent(int version) => !_disposed && version == Volatile.Read(ref _requestVersion);
+
         /// <summary>
         /// TÃ¼m verileri yÃ¼kle (OnAppearing'de Ã§aÄŸrÄ±lÄ±r)
         /// </summary>
@@ -160,6 +183,7 @@ namespace hadis.ViewModels
             bool otomatikKonum = Preferences.Default.Get("OtomatikKonum", false);
             var storedSnapshot = GetStoredLocationSnapshot();
             bool isOffline = Connectivity.NetworkAccess == NetworkAccess.None;
+            var version = BeginPrayerRequest();
 
             if (storedSnapshot.HasValue)
             {
@@ -168,7 +192,7 @@ namespace hadis.ViewModels
 
                 if (otomatikKonum && !isOffline)
                 {
-                    _ = ValidateLiveLocationAsync(storedSnapshot.Value.Sehir, storedSnapshot.Value.Ilce);
+                    _ = ValidateLiveLocationAsync(storedSnapshot.Value.Sehir, storedSnapshot.Value.Ilce, version);
                 }
             }
 
@@ -177,7 +201,8 @@ namespace hadis.ViewModels
                 if (!isOffline || !storedSnapshot.HasValue)
                 {
                     // Konum bilgisini al ve tazele; son kayıt ekranda kalmaya devam eder
-                    var locationInfo = await LoadKonumBilgisiAsync();
+                    var locationInfo = await LoadKonumBilgisiAsync(version);
+                    if (!IsCurrent(version)) return;
                     bool liveLocationUnavailable = otomatikKonum && locationInfo.Location == null && string.IsNullOrWhiteSpace(locationInfo.Sehir);
 
                     var refreshLocation = locationInfo.Location ?? storedSnapshot?.Location;
@@ -210,16 +235,16 @@ namespace hadis.ViewModels
                         SetLocationRefreshState(true, "Yenileniyor...");
                     }
 
-                    await FetchPrayerTimesAsync(refreshLocation, refreshSehir, refreshIlce);
+                    await FetchPrayerTimesCoreAsync(version, refreshLocation, refreshSehir, refreshIlce);
                 }
                 else if (storedSnapshot.HasValue)
                 {
                     SetLocationRefreshState(false, "İnternet yok - son kayıt");
-                    await FetchPrayerTimesAsync(storedSnapshot.Value.Location, storedSnapshot.Value.Sehir, storedSnapshot.Value.Ilce);
+                    await FetchPrayerTimesCoreAsync(version, storedSnapshot.Value.Location, storedSnapshot.Value.Sehir, storedSnapshot.Value.Ilce);
                 }
                 else
                 {
-                    await FetchPrayerTimesAsync();
+                    await FetchPrayerTimesCoreAsync(version);
                 }
             }
             finally
@@ -232,7 +257,11 @@ namespace hadis.ViewModels
                         : string.Empty;
                 }
 
-                SetLocationRefreshState(false, finalStatus);
+                if (IsCurrent(version))
+                {
+                    _loadingPrayerTimes = false;
+                    SetLocationRefreshState(false, finalStatus);
+                }
             }
         }
 
@@ -263,12 +292,13 @@ namespace hadis.ViewModels
                 MainThread.BeginInvokeOnMainThread(ApplyState);
         }
 
-        private async Task ValidateLiveLocationAsync(string sehir, string ilce)
+        private async Task ValidateLiveLocationAsync(string sehir, string ilce, int version)
         {
             try
             {
                 var request = new GeolocationRequest(GeolocationAccuracy.Low, TimeSpan.FromSeconds(2));
                 var liveLocation = await Geolocation.GetLocationAsync(request);
+                if (!IsCurrent(version)) return;
 
                 if (liveLocation == null)
                 {
@@ -283,11 +313,11 @@ namespace hadis.ViewModels
             }
             catch (FeatureNotEnabledException)
             {
-                    SetLocationRefreshState(false, "Konum Doğrulanamadı");
+                if (IsCurrent(version)) SetLocationRefreshState(false, "Konum Doğrulanamadı");
             }
             catch (PermissionException)
             {
-                    SetLocationRefreshState(false, "Konum Doğrulanamadı");
+                if (IsCurrent(version)) SetLocationRefreshState(false, "Konum Doğrulanamadı");
             }
             catch (Exception ex)
             {
@@ -331,7 +361,7 @@ namespace hadis.ViewModels
         /// <summary>
         /// Konum bilgisini gÃ¶ster ve bulunan konumu dÃ¶ndÃ¼r (ÅŸehir/ilÃ§e bilgisiyle birlikte)
         /// </summary>
-        private async Task<(Location? Location, string? Sehir, string? Ilce)> LoadKonumBilgisiAsync()
+        private async Task<(Location? Location, string? Sehir, string? Ilce)> LoadKonumBilgisiAsync(int version)
         {
             Location? foundLocation = null;
             string? sehir = null;
@@ -369,9 +399,11 @@ namespace hadis.ViewModels
                 else
                 {
                     var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+                    if (!IsCurrent(version)) return default;
                     if (status != PermissionStatus.Granted)
                     {
                         status = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+                        if (!IsCurrent(version)) return default;
                     }
 
                     if (status != PermissionStatus.Granted)
@@ -381,10 +413,12 @@ namespace hadis.ViewModels
                     }
 
                     foundLocation = await Geolocation.GetLastKnownLocationAsync();
+                    if (!IsCurrent(version)) return default;
                     if (foundLocation == null)
                     {
                         var request = new GeolocationRequest(GeolocationAccuracy.Medium, TimeSpan.FromSeconds(10));
                         foundLocation = await Geolocation.GetLocationAsync(request);
+                        if (!IsCurrent(version)) return default;
                     }
 
                     if (foundLocation != null)
@@ -424,6 +458,7 @@ namespace hadis.ViewModels
 
                             // Tek seferlik Geocoding çağrısı - sonuçlar cache'lenir
                             var placemarks = await Geocoding.Default.GetPlacemarksAsync(foundLocation.Latitude, foundLocation.Longitude);
+                            if (!IsCurrent(version)) return default;
                             var placemark = placemarks?.FirstOrDefault();
 
                             if (placemark != null)
@@ -449,6 +484,7 @@ namespace hadis.ViewModels
                                 // Bulunan konumu manuel konuma kaydet (bir sonraki sefer hızlı olsun)
                                 Preferences.Default.Set("ManuelSehir", sehir);
                                 Preferences.Default.Set("ManuelIlce", ilce);
+                                Preferences.Default.Set("ManuelUlke", LocationCountry.FromPlacemark(placemark));
                                 Preferences.Default.Set("ManuelLatitude", foundLocation.Latitude);
                                 Preferences.Default.Set("ManuelLongitude", foundLocation.Longitude);
                                 
@@ -462,6 +498,7 @@ namespace hadis.ViewModels
                         }
                         catch (Exception ex)
                         {
+                            if (!IsCurrent(version)) return default;
                             KonumText = $"Lat: {foundLocation.Latitude:F2}, Lon: {foundLocation.Longitude:F2}";
                             System.Diagnostics.Debug.WriteLine($"⚠️ Geocoding hatası: {ex.Message}");
                         }
@@ -474,14 +511,17 @@ namespace hadis.ViewModels
             }
             catch (FeatureNotSupportedException)
             {
+                if (!IsCurrent(version)) return default;
                 KonumText = "Konum Desteklenmiyor";
             }
             catch (PermissionException)
             {
+                if (!IsCurrent(version)) return default;
                 KonumText = "Konum İzni Gerekli";
             }
             catch (Exception ex)
             {
+                if (!IsCurrent(version)) return default;
                 KonumText = "Konum Hatası";
                 System.Diagnostics.Debug.WriteLine($"❌ LoadKonumBilgisiAsync hatası: {ex.Message}");
             }
@@ -492,7 +532,10 @@ namespace hadis.ViewModels
         /// <summary>
         /// Namaz vakitlerini Ã§ek ve gÃ¼ncelle
         /// </summary>
-        public async Task FetchPrayerTimesAsync(Location? locationOverride = null, string? cachedSehir = null, string? cachedIlce = null)
+        public Task FetchPrayerTimesAsync(Location? locationOverride = null, string? cachedSehir = null, string? cachedIlce = null)
+            => FetchPrayerTimesCoreAsync(BeginPrayerRequest(), locationOverride, cachedSehir, cachedIlce);
+
+        private async Task FetchPrayerTimesCoreAsync(int version, Location? locationOverride = null, string? cachedSehir = null, string? cachedIlce = null)
         {
             try
             {
@@ -538,6 +581,7 @@ namespace hadis.ViewModels
                             try
                             {
                                 var placemarks = await Geocoding.Default.GetPlacemarksAsync(locationOverride.Latitude, locationOverride.Longitude);
+                                if (!IsCurrent(version)) return;
                                 var placemark = placemarks?.FirstOrDefault();
                                 if (placemark != null)
                                 {
@@ -594,6 +638,7 @@ namespace hadis.ViewModels
                 {
                     // Otomatik konum modu, locationOverride yok
                     var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+                    if (!IsCurrent(version)) return;
                     if (status != PermissionStatus.Granted)
                     {
                         IsLocationErrorVisible = true;
@@ -602,10 +647,12 @@ namespace hadis.ViewModels
                     }
 
                     var konum = await Geolocation.GetLastKnownLocationAsync();
+                    if (!IsCurrent(version)) return;
                     if (konum == null)
                     {
                         var request = new GeolocationRequest(GeolocationAccuracy.Medium, TimeSpan.FromSeconds(3));
                         konum = await Geolocation.GetLocationAsync(request);
+                        if (!IsCurrent(version)) return;
                     }
 
                     if (konum != null)
@@ -636,9 +683,11 @@ namespace hadis.ViewModels
                             try
                             {
                                 var placemarks = await Geocoding.Default.GetPlacemarksAsync(konum.Latitude, konum.Longitude);
+                                if (!IsCurrent(version)) return;
                                 var placemark = placemarks?.FirstOrDefault();
                                 if (placemark != null)
                                 {
+                                    Preferences.Default.Set("ManuelUlke", LocationCountry.FromPlacemark(placemark));
                                     sehir = placemark.AdminArea ?? "";
                                     ilce = placemark.SubAdminArea ?? placemark.Locality ?? "";
                                     _cachedSehir = sehir;
@@ -687,6 +736,7 @@ namespace hadis.ViewModels
                     }
                 }
 
+                if (!IsCurrent(version)) return;
                 // Tüm gerekli bilgiler kontrol et
                 if ((string.IsNullOrEmpty(sehir) || string.IsNullOrEmpty(ilce)) && 
                     (!latitude.HasValue || !longitude.HasValue || (Math.Abs(latitude.Value) < 0.0001 && Math.Abs(longitude.Value) < 0.0001)))
@@ -710,18 +760,22 @@ namespace hadis.ViewModels
                 }
 
                 System.Diagnostics.Debug.WriteLine($"📞 GetPrayerTimesForDateAsync çağrılıyor: {sehir}/{ilce}");
-                string manuelUlke = Preferences.Default.Get("ManuelUlke", "Türkiye");
-                var vakitler = await _prayerTimesService.GetCountdownTimesAsync(DateTime.Today, ilce, sehir, manuelUlke, latitude, longitude);
+                string manuelUlke = LocationCountry.Normalize(Preferences.Default.Get("ManuelUlke", "Türkiye"));
+                var today = DateTime.Today;
+                var vakitler = await _prayerTimesService.GetCountdownTimesAsync(today, ilce, sehir, manuelUlke, latitude, longitude);
+                if (!IsCurrent(version)) return;
 
                 if (vakitler != null)
                 {
                     _displayedLocation = (sehir, ilce, manuelUlke, latitude, longitude, true);
+                    _displayedDate = today;
                     _namazVakitleri = vakitler;
                     IsInternetErrorVisible = false;
                     IsLocationErrorVisible = false;
                     if (string.IsNullOrEmpty(LocationStatusText) || LocationStatusText == "Yenileniyor...")
                         LocationStatusText = string.Empty;
                     UpdateAllPrayerTimes();
+                    UpdateCountdown();
 
                     try
                     {
@@ -730,7 +784,9 @@ namespace hadis.ViewModels
                         {
                             try
                             {
+                                if (!IsCurrent(version)) return;
                                 await _notificationService.ScheduleNotificationsAsync(vakitler);
+                                if (!IsCurrent(version)) return;
                                 await _notificationService.ScheduleMultiDayNotificationsAsync(7);
                             }
                             catch (Exception ex)
@@ -773,26 +829,33 @@ namespace hadis.ViewModels
             }
             catch (FeatureNotEnabledException)
             {
+                if (!IsCurrent(version)) return;
                 IsLocationErrorVisible = true;
                 IsInternetErrorVisible = false;
             }
             catch (PermissionException)
             {
+                if (!IsCurrent(version)) return;
                 IsLocationErrorVisible = true;
                 IsInternetErrorVisible = false;
             }
             catch (Exception e)
             {
+                if (!IsCurrent(version)) return;
                 System.Diagnostics.Debug.WriteLine($"❌ Namaz vakitleri çekme hatası: {e.Message}");
                 ResetPrayerTimes();
                 ShowInternetError(false);
+            }
+            finally
+            {
+                if (IsCurrent(version)) _loadingPrayerTimes = false;
             }
         }
 
         /// <summary>
         /// Geri sayÄ±mÄ± gÃ¼ncelle (Timer tarafÄ±ndan Ã§aÄŸrÄ±lÄ±r)
         /// </summary>
-        private void UpdateCountdown()
+        private void UpdateCountdown(bool allowRefresh = true)
         {
             try
             {
@@ -801,15 +864,15 @@ namespace hadis.ViewModels
 
                 var result = PrayerTimeHelper.GetNextPrayer(_namazVakitleri);
 
-                if ((_namazVakitleri["Imsak"].Date != DateTime.Today || result.Index < 0)
-                    && !_refreshingDay && DateTime.Now >= _nextRefreshAttempt)
-                    _ = RefreshDisplayedDayAsync(_namazVakitleri);
-
                 NamazIsmi = result.DisplayName;
                 KalanSure = result.Index < 0 ? "—" : PrayerTimeHelper.FormatCountdown(result.Remaining);
                 ActivePrayerIndex = result.Index;
 
                 UpdatePrayerTimeColors(result.Index);
+
+                if (allowRefresh && !_loadingPrayerTimes && !_refreshingDay &&
+                    (_displayedDate != DateTime.Today || result.Index < 0) && DateTime.Now >= _nextRefreshAttempt)
+                    _ = RefreshDisplayedDayAsync(_namazVakitleri);
             }
             catch (Exception ex)
             {
@@ -824,10 +887,13 @@ namespace hadis.ViewModels
             try
             {
                 var place = _displayedLocation;
-                var times = await _prayerTimesService.GetCountdownTimesAsync(DateTime.Today,
+                var version = _requestVersion;
+                var today = DateTime.Today;
+                var times = await _prayerTimesService.GetCountdownTimesAsync(today,
                     place.District, place.City, place.Country, place.Lat, place.Lon);
-                if (times == null || !ReferenceEquals(previous, _namazVakitleri)) return;
+                if (!IsCurrent(version) || times == null || !ReferenceEquals(previous, _namazVakitleri)) return;
 
+                _displayedDate = today;
                 _namazVakitleri = times;
                 HicriTarih = PrayerTimeHelper.GetHicriTarih();
                 UpdateAllPrayerTimes();
@@ -905,7 +971,9 @@ namespace hadis.ViewModels
             {
                 if (IsInternetErrorVisible)
                 {
+                    var version = _requestVersion;
                     await Task.Delay(500);
+                    if (!IsCurrent(version)) return;
                 }
                 await FetchPrayerTimesAsync();
             }
@@ -964,16 +1032,22 @@ namespace hadis.ViewModels
             IsLocationErrorVisible = false;
         }
 
-        public async Task<bool> ShowPrayerTimesForCityAsync(string sehir, string ilce, string ulke, double latitude, double longitude)
+        public async Task ShowPrayerTimesForCityAsync(string sehir, string ilce, string ulke, double latitude, double longitude)
         {
+            var version = BeginPrayerRequest();
             try
             {
-                var vakitler = await _prayerTimesService.GetCountdownTimesAsync(DateTime.Today, ilce, sehir, ulke, latitude, longitude);
+                var today = DateTime.Today;
+                ulke = LocationCountry.Normalize(ulke);
+                var vakitler = await _prayerTimesService.GetCountdownTimesAsync(today, ilce, sehir, ulke, latitude, longitude);
+                if (!IsCurrent(version)) return;
                 if (vakitler == null)
                 {
-                    return false;
+                    ShowAddCityPlaceholder();
+                    return;
                 }
 
+                _displayedDate = today;
                 _displayedLocation = (sehir, ilce, ulke, latitude, longitude, false);
                 _namazVakitleri = vakitler;
                 KonumText = string.IsNullOrWhiteSpace(ilce) || ilce.Equals(sehir, StringComparison.OrdinalIgnoreCase)
@@ -984,11 +1058,15 @@ namespace hadis.ViewModels
                 IsLocationErrorVisible = false;
                 UpdateAllPrayerTimes();
                 UpdateCountdown();
-                return true;
             }
-            catch
+            catch (Exception ex)
             {
-                return false;
+                System.Diagnostics.Debug.WriteLine(ex);
+                if (IsCurrent(version)) ShowAddCityPlaceholder();
+            }
+            finally
+            {
+                if (IsCurrent(version)) _loadingPrayerTimes = false;
             }
         }
     }

@@ -1,4 +1,5 @@
-﻿using hadis.Models;
+﻿using hadis.Helpers;
+using hadis.Models;
 using hadis.Services;
 
 using System.Collections.ObjectModel;
@@ -29,10 +30,17 @@ namespace hadis
 
         protected override async void OnAppearing()
         {
-            base.OnAppearing();
-            Shell.SetTabBarIsVisible(this, false);
-            LoadSavedAyahs(); // Refresh list on appearing in case changes occurred
-            await LoadBackground();
+            try
+            {
+                base.OnAppearing();
+                Shell.SetTabBarIsVisible(this, false);
+                LoadSavedAyahs(); // Refresh list on appearing in case changes occurred
+                await LoadBackground();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         protected override void OnDisappearing()
@@ -80,16 +88,30 @@ namespace hadis
 
         private async void OnBackButtonClicked(object sender, EventArgs e)
         {
-            await Navigation.PopAsync();
+            try
+            {
+                await Navigation.PopAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void OnAyahTapped(object sender, TappedEventArgs e)
         {
-            if (e.Parameter is SavedAyah ayah)
+            try
             {
-                Preferences.Default.Set("KuranSonSureNo", ayah.SureNo);
-                Preferences.Default.Set("KuranSonAyetNo", ayah.Number);
-                await Navigation.PushAsync(new SurePage(ayah.SureNo, _quranApiService));
+                if (e.Parameter is SavedAyah ayah)
+                {
+                    Preferences.Default.Set("KuranSonSureNo", ayah.SureNo);
+                    Preferences.Default.Set("KuranSonAyetNo", ayah.Number);
+                    await NavigationGuard.PushAsync(Navigation, () => new SurePage(ayah.SureNo, _quranApiService));
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
     }

@@ -11,7 +11,8 @@ namespace hadis
     {
         private readonly hadis.Services.IAppNotificationService _notificationService;
         private readonly PrayerTimesService _prayerTimesService;
-        private bool _isInitialized = false;
+        private static readonly SemaphoreSlim SettingsLock = new(1, 1);
+        private bool _isInitialized;
 
         public BildirimAyarlari(hadis.Services.IAppNotificationService notificationService, PrayerTimesService prayerTimesService)
         {
@@ -26,7 +27,8 @@ namespace hadis
             base.OnAppearing();
             try
             {
-                await InitializeSettings();
+                _isInitialized = false;
+                await RunSerializedAsync(InitializeSettings);
             }
             catch (Exception ex)
             {
@@ -34,9 +36,21 @@ namespace hadis
             }
         }
 
+        private static async Task RunSerializedAsync(Func<Task> action)
+        {
+            await SettingsLock.WaitAsync();
+            try
+            {
+                await action();
+            }
+            finally
+            {
+                SettingsLock.Release();
+            }
+        }
+
         private async Task InitializeSettings()
         {
-            _isInitialized = false;
             
             // Check permissions
             await _notificationService.InitializeAsync();
@@ -84,6 +98,18 @@ namespace hadis
         private async void OffsetMinus_Clicked(object sender, EventArgs e)
         {
             if (!_isInitialized) return;
+            try
+            {
+                await RunSerializedAsync(() => OffsetMinusClickedAsync(sender));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+
+        private async Task OffsetMinusClickedAsync(object sender)
+        {
             if (sender is Button btn && btn.CommandParameter is string keyPart)
             {
                 string key = $"NotificationOffset_{keyPart}";
@@ -98,6 +124,18 @@ namespace hadis
         private async void OffsetPlus_Clicked(object sender, EventArgs e)
         {
             if (!_isInitialized) return;
+            try
+            {
+                await RunSerializedAsync(() => OffsetPlusClickedAsync(sender));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+
+        private async Task OffsetPlusClickedAsync(object sender)
+        {
             if (sender is Button btn && btn.CommandParameter is string keyPart)
             {
                 string key = $"NotificationOffset_{keyPart}";
@@ -149,8 +187,18 @@ namespace hadis
         private async void MasterSwitch_Toggled(object sender, ToggledEventArgs e)
         {
             if (!_isInitialized) return;
+            try
+            {
+                await RunSerializedAsync(() => MasterSwitchToggledAsync(e.Value));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
 
-            bool isEnabled = e.Value;
+        private async Task MasterSwitchToggledAsync(bool isEnabled)
+        {
             Preferences.Default.Set("NotificationsEnabled", isEnabled);
             UpdateUIState();
 
@@ -170,8 +218,18 @@ namespace hadis
         private async void PersistentSwitch_Toggled(object sender, ToggledEventArgs e)
         {
             if (!_isInitialized) return;
+            try
+            {
+                await RunSerializedAsync(() => PersistentSwitchToggledAsync(e.Value));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
 
-            bool isEnabled = e.Value;
+        private async Task PersistentSwitchToggledAsync(bool isEnabled)
+        {
             Preferences.Default.Set("PersistentNotificationEnabled", isEnabled);
 
             if (isEnabled)
@@ -221,7 +279,18 @@ namespace hadis
         private async void Switch_Toggled(object sender, ToggledEventArgs e)
         {
             if (!_isInitialized) return;
+            try
+            {
+                await RunSerializedAsync(() => SwitchToggledAsync(sender, e.Value));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
 
+        private async Task SwitchToggledAsync(object sender, bool isEnabled)
+        {
             if (sender is Switch s)
             {
                 string key = "";
@@ -234,7 +303,7 @@ namespace hadis
 
                 if (!string.IsNullOrEmpty(key))
                 {
-                    Preferences.Default.Set(key, e.Value);
+                    Preferences.Default.Set(key, isEnabled);
                     await RescheduleNotificationsAsync();
                 }
             }

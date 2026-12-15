@@ -220,6 +220,35 @@ namespace hadis.Tests
         }
 
         [Fact]
+        public void HicriCalendar_ClampsUnsupportedDatesWithoutDisplayingThemAsRealDates()
+        {
+            var calendar = new System.Globalization.UmAlQuraCalendar();
+            foreach (var (outside, boundary) in new[]
+            {
+                (DateTime.MinValue, calendar.MinSupportedDateTime),
+                (DateTime.MaxValue, calendar.MaxSupportedDateTime)
+            })
+            {
+                Assert.False(DiyanetHicriHelper.IsSupported(outside));
+                Assert.Equal("🌙 —", DiyanetHicriHelper.GetHicriTarihFormatli(outside));
+                var date = DiyanetHicriHelper.GetHicriTarih(outside);
+                Assert.Equal(boundary.Date, DiyanetHicriHelper.HicriToMiladi(date.Yil, date.Ay, date.Gun));
+            }
+        }
+
+        [Fact]
+        public void HicriCalendar_RejectsInvalidMonthsAndDays()
+        {
+            var calendar = new System.Globalization.UmAlQuraCalendar();
+            int first = calendar.GetYear(calendar.MinSupportedDateTime);
+            int last = calendar.GetYear(calendar.MaxSupportedDateTime);
+            Assert.Equal(0, DiyanetHicriHelper.GetDaysInMonth(first - 1, 12));
+            Assert.Equal(0, DiyanetHicriHelper.GetDaysInMonth(last + 1, 1));
+            Assert.Equal(DateTime.MinValue, DiyanetHicriHelper.HicriToMiladi(first, 0, 1));
+            Assert.Equal(DateTime.MinValue, DiyanetHicriHelper.HicriToMiladi(last, 12, 31));
+        }
+
+        [Fact]
         public void GetHicriTarih_FutureDate_FallsBackToUmAlQura()
         {
             var testDate = new DateTime(2035, 1, 1);

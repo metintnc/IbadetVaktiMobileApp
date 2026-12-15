@@ -34,6 +34,7 @@ namespace hadis.ViewModels
                 
                 var mainCityName = Preferences.Default.Get("ManuelSehir", string.Empty);
                 var mainDistrictName = Preferences.Default.Get("ManuelIlce", string.Empty);
+                var mainCountry = LocationCountry.Normalize(Preferences.Default.Get("ManuelUlke", "Türkiye"));
                 bool isAuto = Preferences.Default.Get("OtomatikKonum", false);
                 
                 double latitude = 0;
@@ -45,7 +46,7 @@ namespace hadis.ViewModels
                 {
                     temp.Add(new AddedCity
                     {
-                        Sehir = "GPS / Ge�erli Konum",
+                        Sehir = "GPS / Geçerli Konum",
                         Ilce = "Otomatik Konum",
                         Latitude = latitude,
                         Longitude = longitude,
@@ -74,8 +75,10 @@ namespace hadis.ViewModels
                         {
                             foreach (var city in extraCities)
                             {
+                                city.Ulke = LocationCountry.Normalize(city.Ulke);
                                 if (!temp.Any(x => string.Equals(x.Sehir, city.Sehir, StringComparison.OrdinalIgnoreCase) && 
-                                                   string.Equals(x.Ilce, city.Ilce, StringComparison.OrdinalIgnoreCase)))
+                                                   string.Equals(x.Ilce, city.Ilce, StringComparison.OrdinalIgnoreCase) &&
+                                                   (x.Ulke == "Ana Konum" ? mainCountry : x.Ulke) == city.Ulke))
                                 {
                                     temp.Add(city);
                                 }
@@ -107,8 +110,7 @@ namespace hadis.ViewModels
                 var nav = Application.Current?.MainPage?.Navigation;
                 if (nav != null)
                 {
-                    var sehirSecimPage = _serviceProvider.GetRequiredService<SehirSecim>();
-                    await nav.PushAsync(sehirSecimPage);
+                    await NavigationGuard.PushAsync(nav, () => _serviceProvider.GetRequiredService<SehirSecim>());
                 }
             }
             catch (Exception ex)
@@ -158,6 +160,7 @@ namespace hadis.ViewModels
             
             if (city.Ulke == "Ana Konum")
             {
+                Preferences.Default.Set("ManuelUlke", LocationCountry.Normalize(Preferences.Default.Get("ManuelUlke", "Türkiye")));
                 var n = Application.Current?.MainPage?.Navigation;
                 if (n != null)
                 {
@@ -175,7 +178,9 @@ namespace hadis.ViewModels
             var saved = string.IsNullOrWhiteSpace(json) ? new List<AddedCity>() : JsonSerializer.Deserialize<List<AddedCity>>(json) ?? new List<AddedCity>();
 
             // Yeni se�ileni listeden ��kar (��nk� Ana Konum olacak)
-            saved.RemoveAll(c => string.Equals(c.Sehir, city.Sehir, StringComparison.OrdinalIgnoreCase) && string.Equals(c.Ilce, city.Ilce, StringComparison.OrdinalIgnoreCase));
+            saved.RemoveAll(c => string.Equals(c.Sehir, city.Sehir, StringComparison.OrdinalIgnoreCase) &&
+                                 string.Equals(c.Ilce, city.Ilce, StringComparison.OrdinalIgnoreCase) &&
+                                 LocationCountry.Normalize(c.Ulke) == LocationCountry.Normalize(city.Ulke));
 
             // E�er eskinin �zerine yaz�l�yorsa eskiyi listeye aktar
             if (!oldIsAuto && !string.IsNullOrEmpty(oldSehir))
@@ -188,7 +193,7 @@ namespace hadis.ViewModels
                 {
                     Sehir = oldSehir,
                     Ilce = oldIlce,
-                    Ulke = Preferences.Default.Get("ManuelUlke", "T�rkiye"),
+                    Ulke = LocationCountry.Normalize(Preferences.Default.Get("ManuelUlke", "Türkiye")),
                     Latitude = oldLat,
                     Longitude = oldLon
                 });
@@ -203,6 +208,7 @@ namespace hadis.ViewModels
 
             Preferences.Default.Set("ManuelSehir", city.Sehir);
             Preferences.Default.Set("ManuelIlce", city.Ilce);
+            Preferences.Default.Set("ManuelUlke", LocationCountry.Normalize(city.Ulke));
             Preferences.Default.Set("ManuelLatitude", city.Latitude);
             Preferences.Default.Set("ManuelLongitude", city.Longitude);
             Preferences.Default.Set("OtomatikKonum", false);
@@ -219,13 +225,14 @@ namespace hadis.ViewModels
             if (AddedLocations.Count == 0) return;
 
             var newMain = AddedLocations[0];
+            var previousCountry = LocationCountry.Normalize(Preferences.Default.Get("ManuelUlke", "Türkiye"));
             bool isAuto = newMain.Sehir == "GPS / Geçerli Konum" && newMain.Ilce == "Otomatik Konum";
 
             if (isAuto)
             {
                 Preferences.Default.Remove("ManuelSehir");
                 Preferences.Default.Remove("ManuelIlce");
-                Preferences.Default.Remove("ManuelUlke");
+                Preferences.Default.Set("ManuelUlke", previousCountry);
                 Preferences.Default.Set("OtomatikKonum", true);
                 Preferences.Default.Set("ManuelLatitude", newMain.Latitude);
                 Preferences.Default.Set("ManuelLongitude", newMain.Longitude);
@@ -234,7 +241,7 @@ namespace hadis.ViewModels
             {
                 Preferences.Default.Set("ManuelSehir", newMain.Sehir);
                 Preferences.Default.Set("ManuelIlce", newMain.Ilce);
-                Preferences.Default.Set("ManuelUlke", newMain.Ulke == "Ana Konum" ? Preferences.Default.Get("ManuelUlke", "Türkiye") : newMain.Ulke);
+                Preferences.Default.Set("ManuelUlke", newMain.Ulke == "Ana Konum" ? previousCountry : LocationCountry.Normalize(newMain.Ulke));
                 Preferences.Default.Set("ManuelLatitude", newMain.Latitude);
                 Preferences.Default.Set("ManuelLongitude", newMain.Longitude);
                 Preferences.Default.Set("OtomatikKonum", false);
@@ -256,7 +263,7 @@ namespace hadis.ViewModels
                 {
                     Sehir = item.Sehir,
                     Ilce = item.Ilce,
-                    Ulke = item.Ulke == "Ana Konum" ? Preferences.Default.Get("ManuelUlke", "Türkiye") : item.Ulke,
+                    Ulke = item.Ulke == "Ana Konum" ? previousCountry : LocationCountry.Normalize(item.Ulke),
                     Latitude = item.Latitude,
                     Longitude = item.Longitude
                 });

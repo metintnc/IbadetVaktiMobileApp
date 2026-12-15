@@ -19,7 +19,7 @@ namespace hadis
         private int _displayAngle = -1;
         private bool? _aligned;
         private bool _showCheckmark;
-        private Action? _onPermissionConfirm;
+        private Func<Task>? _onPermissionConfirm;
 
         private static readonly CultureInfo TurkishCulture = new("tr-TR");
         private static readonly Color EmeraldColor = Color.FromArgb("#34D399");
@@ -38,7 +38,6 @@ namespace hadis
             InitializeComponent();
             CompassBarTicks.Drawable = new CompassTicks();
             compass = new Pusula();
-            compass.KonumBilgisiGuncellendi += OnCompassLocationUpdated;
 
             _backgroundService = backgroundService;
             _nativeCompassService = nativeCompassService;
@@ -106,6 +105,7 @@ namespace hadis
         {
             MainThread.BeginInvokeOnMainThread(() =>
             {
+                if (!_isCompassRunning) return;
                 UpdateLocationDisplay(compass.HedefKibleAcisi, compass.MesafeKm);
             });
         }
@@ -197,21 +197,33 @@ namespace hadis
             // Guard: Zaten çalışıyorsa tekrar başlatma
             if (_isCompassRunning) return;
 
-            _nativeCompassService.AccuracyChanged += OnCompassAccuracyChanged;
-            _nativeCompassService.Start();
-
             _isCompassRunning = true;
+            compass.KonumBilgisiGuncellendi += OnCompassLocationUpdated;
+            _nativeCompassService.AccuracyChanged += OnCompassAccuracyChanged;
+            try
+            {
+                _nativeCompassService.Start();
+            }
+            catch
+            {
+                StopCompassLogic();
+                throw;
+            }
+
             bool success = await compass.KontrolEt(token);
-            if (token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested || !_isCompassRunning) return;
 
             if (success)
+            {
+                compass.AciDegisti -= KibleOkunuDondur;
                 compass.AciDegisti += KibleOkunuDondur;
+            }
             else
                 ShowPermissionOverlay(
                     "Konum Alınamadı",
                     "Konum bilgisi alınamadı. Lütfen cihazınızın konum (GPS) özelliğinin açık olduğundan emin olun.",
                     "Tamam",
-                    () => { },
+                    () => Task.CompletedTask,
                     "");
         }
 
@@ -220,57 +232,63 @@ namespace hadis
             // Guard: Zaten durmuşsa tekrar durdurma
             if (!_isCompassRunning) return;
 
-            compass.PusulaDurdur();
-            compass.AciDegisti -= KibleOkunuDondur;
-
-            _nativeCompassService.Stop();
-            _nativeCompassService.AccuracyChanged -= OnCompassAccuracyChanged;
-
             _isCompassRunning = false;
+            compass.KonumBilgisiGuncellendi -= OnCompassLocationUpdated;
+            compass.AciDegisti -= KibleOkunuDondur;
+            _nativeCompassService.AccuracyChanged -= OnCompassAccuracyChanged;
+            try { compass.PusulaDurdur(); }
+            finally { _nativeCompassService.Stop(); }
         }
 
         private async void OnRequestLocationPermission_Clicked(object sender, EventArgs e)
         {
-            var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
-
-            if (status == PermissionStatus.Granted)
+            try
             {
-                await CheckAndStartCompass();
-                return;
+                var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+
+                if (status == PermissionStatus.Granted)
+                {
+                    await CheckAndStartCompass();
+                    return;
+                }
+
+                if (Permissions.ShouldShowRationale<Permissions.LocationWhenInUse>())
+                {
+                    ShowPermissionOverlay(
+                        "Konum İzni",
+                        "Kıble yönünü doğru hesaplayabilmek için konum iznine ihtiyacımız var.",
+                        "Tamam",
+                        async () =>
+                        {
+                            var s = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+                            if (s == PermissionStatus.Granted) await CheckAndStartCompass();
+                        });
+                    return;
+                }
+
+                status = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+
+                if (status == PermissionStatus.Granted)
+                {
+                    await CheckAndStartCompass();
+                }
+                else
+                {
+                    ShowPermissionOverlay(
+                        "İzin Gerekli",
+                        "Konum izni verilmediği için kıble yönü hesaplanamıyor. Ayarlardan izin vermek ister misiniz?",
+                        "Ayarlara Git",
+                        () => { AppInfo.ShowSettingsUI(); return Task.CompletedTask; },
+                        "İptal");
+                }
             }
-
-            if (Permissions.ShouldShowRationale<Permissions.LocationWhenInUse>())
+            catch (Exception ex)
             {
-                ShowPermissionOverlay(
-                    "Konum İzni",
-                    "Kıble yönünü doğru hesaplayabilmek için konum iznine ihtiyacımız var.",
-                    "Tamam",
-                    async () =>
-                    {
-                        var s = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
-                        if (s == PermissionStatus.Granted) await CheckAndStartCompass();
-                    });
-                return;
-            }
-
-            status = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
-
-            if (status == PermissionStatus.Granted)
-            {
-                await CheckAndStartCompass();
-            }
-            else
-            {
-                ShowPermissionOverlay(
-                    "İzin Gerekli",
-                    "Konum izni verilmediği için kıble yönü hesaplanamıyor. Ayarlardan izin vermek ister misiniz?",
-                    "Ayarlara Git",
-                    () => { AppInfo.ShowSettingsUI(); },
-                    "İptal");
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
-        private void ShowPermissionOverlay(string title, string message, string confirmText, Action onConfirm, string cancelText = "İptal")
+        private void ShowPermissionOverlay(string title, string message, string confirmText, Func<Task> onConfirm, string cancelText = "İptal")
         {
             PermissionOverlayTitle.Text = title;
             PermissionOverlayMessage.Text = message;
@@ -284,10 +302,17 @@ namespace hadis
             PermissionOverlay.IsVisible = true;
         }
 
-        private void OnPermissionOverlayConfirm_Clicked(object sender, EventArgs e)
+        private async void OnPermissionOverlayConfirm_Clicked(object sender, EventArgs e)
         {
-            PermissionOverlay.IsVisible = false;
-            _onPermissionConfirm?.Invoke();
+            try
+            {
+                PermissionOverlay.IsVisible = false;
+                if (_onPermissionConfirm != null) await _onPermissionConfirm();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private void OnPermissionOverlayCancel_Clicked(object sender, EventArgs e)
@@ -297,9 +322,14 @@ namespace hadis
 
         private void OnCompassAccuracyChanged(CompassAccuracy accuracy)
         {
-            MainThread.BeginInvokeOnMainThread(async () =>
+            MainThread.BeginInvokeOnMainThread(() => _ = UpdateAccuracyAsync(accuracy));
+        }
+
+        private async Task UpdateAccuracyAsync(CompassAccuracy accuracy)
+        {
+            try
             {
-                if (_appearance == null) return;
+                if (!_isCompassRunning) return;
                 UpdateAccuracyBadge(accuracy);
 
                 bool shouldBeVisible = (accuracy != CompassAccuracy.High);
@@ -323,7 +353,11 @@ namespace hadis
                         }
                     }
                 }
-            });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private void UpdateAccuracyBadge(CompassAccuracy accuracy)
@@ -446,7 +480,8 @@ namespace hadis
             // Ana sayfaya (Vakitler) dön
             MainThread.BeginInvokeOnMainThread(async () =>
             {
-                await Shell.Current.GoToAsync("//MainPage");
+                try { await Shell.Current.GoToAsync("//MainPage"); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
             });
             return true;
         }

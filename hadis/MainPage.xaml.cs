@@ -16,7 +16,7 @@ namespace hadis
         private readonly MainPageViewModel _viewModel;
         private readonly IServiceProvider _serviceProvider;
         private (string Theme, bool Bright, AppTheme Requested)? _appliedTheme;
-        private (string City, string District, string Json)? _cityListKey;
+        private (string City, string District, string Country, string Json)? _cityListKey;
         private bool _isDataLoaded = false;
         private string _lastLocationKey = "";
         private List<AddedCity> _additionalCities = new();
@@ -122,14 +122,25 @@ namespace hadis
             {
                 try
                 {
-                    var konumPage = _serviceProvider.GetRequiredService<KonumPage>();
-                    await Navigation.PushAsync(konumPage);
+                    await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<KonumPage>());
                 }
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine($"SehirSecim navigasyon hatası: {ex.Message}");
                 }
             });
+        }
+
+        internal async Task RefreshOnResumeAsync()
+        {
+            var today = DateTime.Today;
+            bool reloadPrimary = _isDataLoaded && _lastLoadedDate != today && _activeAdditionalCityIndex < 0;
+            _viewModel.ResumeCountdown(reloadPrimary);
+            if (reloadPrimary)
+            {
+                _lastLoadedDate = today;
+                await _viewModel.LoadDataCommand.ExecuteAsync(null);
+            }
         }
 
         protected override async void OnAppearing()
@@ -161,8 +172,7 @@ namespace hadis
                         "Namaz vakitlerini görebilmek için lütfen bir konum seçiniz.",
                         "Tamam");
 
-                    var konumPage = _serviceProvider.GetRequiredService<KonumPage>();
-                    await Navigation.PushAsync(konumPage);
+                    await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<KonumPage>());
                     return;
                 }
 
@@ -172,12 +182,14 @@ namespace hadis
 
                 if (_isDataLoaded && currentLocationKey == _lastLocationKey && _lastLoadedDate == today)
                 {
+                    _viewModel.ResumeCountdown(false);
                     System.Diagnostics.Debug.WriteLine("ℹ️ Konum ve gün değişmedi, veri yükleme atlandı.");
                     RefreshAdditionalCities();
                     return;
                 }
 
                 _isDataLoaded = true;
+                _activeAdditionalCityIndex = -1;
                 _lastLocationKey = currentLocationKey;
                 _lastLoadedDate = today;
                 await _viewModel.LoadDataCommand.ExecuteAsync(null);
@@ -192,8 +204,7 @@ namespace hadis
 
                     if (redirect)
                     {
-                        var konumPage = _serviceProvider.GetRequiredService<KonumPage>();
-                        await Navigation.PushAsync(konumPage);
+                        await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<KonumPage>());
                     }
                 }
 
@@ -292,28 +303,49 @@ namespace hadis
 
         private async void OnUpdateNowClicked(object sender, EventArgs e)
         {
-            var updateChecker = _serviceProvider.GetService<UpdateCheckerService>();
-            if (updateChecker != null)
+            try
             {
-                await updateChecker.OpenPlayStoreAsync();
+                var updateChecker = _serviceProvider.GetService<UpdateCheckerService>();
+                if (updateChecker != null)
+                {
+                    await updateChecker.OpenPlayStoreAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void OnUpdateDismissClicked(object sender, EventArgs e)
         {
-            await HideUpdateBottomSheetAsync();
-
-            var updateChecker = _serviceProvider.GetService<UpdateCheckerService>();
-            if (updateChecker != null && _detectedUpdateVersion != null)
+            try
             {
-                updateChecker.DismissUpdate(_detectedUpdateVersion);
+                await HideUpdateBottomSheetAsync();
+
+                var updateChecker = _serviceProvider.GetService<UpdateCheckerService>();
+                if (updateChecker != null && _detectedUpdateVersion != null)
+                {
+                    updateChecker.DismissUpdate(_detectedUpdateVersion);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void OnUpdateBackdropTapped(object sender, EventArgs e)
         {
-            if (_isForceUpdate) return; // Zorunlu güncellemede arka plana tıklanarak kapatılamaz
-            await HideUpdateBottomSheetAsync();
+            try
+            {
+                if (_isForceUpdate) return; // Zorunlu güncellemede arka plana tıklanarak kapatılamaz
+                await HideUpdateBottomSheetAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         protected override void OnDisappearing()
@@ -384,8 +416,7 @@ namespace hadis
         {
             try
             {
-                var konumPage = _serviceProvider.GetRequiredService<KonumPage>();
-                await Navigation.PushAsync(konumPage);
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<KonumPage>());
             }
             catch (Exception ex)
             {
@@ -397,8 +428,7 @@ namespace hadis
         {
             try
             {
-                var konumPage = _serviceProvider.GetRequiredService<KonumPage>();
-                await Navigation.PushAsync(konumPage);
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<KonumPage>());
             }
             catch (Exception ex)
             {
@@ -439,9 +469,10 @@ namespace hadis
             var otomatik = Preferences.Default.Get("OtomatikKonum", false);
             var sehir = Preferences.Default.Get("ManuelSehir", "");
             var ilce = Preferences.Default.Get("ManuelIlce", "");
+            var ulke = Preferences.Default.Get("ManuelUlke", "Türkiye");
             var lat = Preferences.Default.Get("ManuelLatitude", 0.0);
             var lon = Preferences.Default.Get("ManuelLongitude", 0.0);
-            return $"{otomatik}|{sehir}|{ilce}|{lat}|{lon}";
+            return $"{otomatik}|{ulke}|{sehir}|{ilce}|{lat}|{lon}";
         }
 
         /// <summary>
@@ -527,11 +558,7 @@ namespace hadis
                 var selected = _additionalCities[_activeAdditionalCityIndex];
                 await AnimatePrayerFramesTransitionAsync(async () =>
                 {
-                    var loaded = await _viewModel.ShowPrayerTimesForCityAsync(selected.Sehir, selected.Ilce, selected.Ulke, selected.Latitude, selected.Longitude);
-                    if (!loaded)
-                    {
-                        _viewModel.ShowAddCityPlaceholder();
-                    }
+                    await _viewModel.ShowPrayerTimesForCityAsync(selected.Sehir, selected.Ilce, selected.Ulke, selected.Latitude, selected.Longitude);
                 }, isSwipeRight);
             }
             catch (Exception ex)
@@ -583,9 +610,10 @@ namespace hadis
             {
                 var currentSehir = Preferences.Default.Get("ManuelSehir", "");
                 var currentIlce = Preferences.Default.Get("ManuelIlce", "");
+                var currentCountry = LocationCountry.Normalize(Preferences.Default.Get("ManuelUlke", "Türkiye"));
 
                 var json = Preferences.Default.Get(AppConstants.PREF_ADDED_CITIES, string.Empty);
-                var key = (currentSehir, currentIlce, json);
+                var key = (currentSehir, currentIlce, currentCountry, json);
                 if (_cityListKey == key) return;
 
                 var allCities = string.IsNullOrWhiteSpace(json)
@@ -594,6 +622,7 @@ namespace hadis
 
                 _additionalCities = allCities
                     .Where(c =>
+                        !string.Equals(LocationCountry.Normalize(c.Ulke), currentCountry, StringComparison.OrdinalIgnoreCase) ||
                         !string.Equals(c.Sehir, currentSehir, StringComparison.OrdinalIgnoreCase) ||
                         !string.Equals(c.Ilce, currentIlce, StringComparison.OrdinalIgnoreCase))
                     .ToList();
