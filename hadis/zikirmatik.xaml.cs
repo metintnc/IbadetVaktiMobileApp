@@ -240,8 +240,8 @@ namespace hadis
         private void UpdateProgress()
         {
             double progress = Math.Min((double)sayı / hedef, 1.0);
-            if (IlerlemeIbresi.ScaleX != progress)
-                IlerlemeIbresi.ScaleX = progress;
+            _progress = progress;
+            ApplyProgressOffset();
 
             int yuzde = (int)(progress * 100);
             if (_lastPercent != yuzde)
@@ -259,6 +259,20 @@ namespace hadis
                 KalanLabel.Text = $"Kalan: {kalan}";
             }
         }
+
+        private double _progress;
+
+        // Çubuk tam genişlikte kalır; Border kırptığı için yalnızca kaydırılır (yerleşim tetiklemez).
+        private void ApplyProgressOffset()
+        {
+            double width = IlerlemeIbresi.Width;
+            if (width <= 0) return;
+            double offset = -(1 - _progress) * width;
+            if (IlerlemeIbresi.TranslationX != offset)
+                IlerlemeIbresi.TranslationX = offset;
+        }
+
+        private void OnProgressBarSizeChanged(object? sender, EventArgs e) => ApplyProgressOffset();
 
         private async Task CelebrateAchievement()
         {
