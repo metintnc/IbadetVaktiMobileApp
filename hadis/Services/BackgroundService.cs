@@ -19,30 +19,34 @@ namespace hadis.Services
         public (string Theme, bool IsBright) ApplyBackground(
             Image image, Grid overlay, bool applyBarColors = true)
         {
-            string theme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
+            var state = ResolveBackground();
+            ApplyVisuals(image, overlay, state);
+            if (applyBarColors) ApplyBarColors(state.StatusBar, state.TabBar);
+            return (state.Theme, state.IsBright);
+        }
 
+        internal readonly record struct BackgroundState(
+            string Theme, string Image, bool IsBright, string StatusBar, string TabBar);
+
+        internal static BackgroundState ResolveBackground()
+        {
+            string theme = Preferences.Default.Get(AppConstants.PREF_APP_THEME, AppConstants.THEME_SYSTEM);
             if (theme == AppConstants.THEME_LIGHT)
-            {
-                SetImage(image, "kuran_light.webp");
-                SetOverlay(overlay, null);
-                if (applyBarColors) ApplyBarColors("#FFFFFF", "#FFFFFF");
-                return (theme, true);
-            }
+                return new(theme, "kuran_light.webp", true, "#FFFFFF", "#FFFFFF");
 
             if (theme == "PitchBlack")
-            {
-                SetImage(image, "kuranarkaplan.webp");
-                SetOverlay(overlay, PitchBlackOverlay);
-                if (applyBarColors) ApplyBarColors("#000000", "#000000");
-                return (theme, false);
-            }
+                return new(theme, "kuranarkaplan.webp", false, "#000000", "#000000");
 
             var now = DateTime.Now;
             var info = TimeBasedBackgroundConfig.GetBackgroundForTime(now.Hour, now.Minute);
-            SetImage(image, info.Image);
-            SetOverlay(overlay, null);
-            if (applyBarColors) ApplyBarColors(info.StatusBarColor, info.TabBarColor);
-            return (theme, TimeBasedBackgroundConfig.IsBackgroundBright(info.Image));
+            return new(theme, info.Image, TimeBasedBackgroundConfig.IsBackgroundBright(info.Image),
+                info.StatusBarColor, info.TabBarColor);
+        }
+
+        internal static void ApplyVisuals(Image image, Grid overlay, BackgroundState state)
+        {
+            SetImage(image, state.Image);
+            SetOverlay(overlay, state.Theme == "PitchBlack" ? PitchBlackOverlay : null);
         }
 
         private static void SetImage(Image image, string file)
@@ -64,7 +68,7 @@ namespace hadis.Services
             if (overlay.IsVisible != visible) overlay.IsVisible = visible;
         }
 
-        private void ApplyBarColors(string statusBar, string tabBar)
+        internal void ApplyBarColors(string statusBar, string tabBar)
         {
             _statusBarService.SetStatusBarColor(statusBar);
             _tabBarService.SetTabBarColor(tabBar);
