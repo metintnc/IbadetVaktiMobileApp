@@ -54,7 +54,7 @@ namespace hadis
 
             // Bugünkü Hicri tarihi hesapla (Diyanet'e göre)
             var bugun = DateTime.Now;
-            var (hicriGun, hicriAy, hicriYil) = DiyanetHicriHelper.GetHicriTarih(bugun);
+            var (_, hicriAy, hicriYil) = DiyanetHicriHelper.GetHicriTarih(bugun);
             _gorunenHicriYil = hicriYil;
             _gorunenHicriAy = hicriAy;
 
@@ -62,13 +62,14 @@ namespace hadis
             MiladiTarihLabel.Text = bugun.ToString("dd MMMM yyyy, dddd", new CultureInfo("tr-TR"));
 
             // Hicri tarihi göster
-            HicriTarihLabel.Text = $"🌙 {hicriGun} {HicriAylar[hicriAy - 1]} {hicriYil}";
+            HicriTarihLabel.Text = DiyanetHicriHelper.GetHicriTarihFormatli(bugun);
 
             TakvimOlustur();
         }
 
         private void OncekiAy_Clicked(object sender, EventArgs e)
         {
+            if (_gorunenHicriAy == 1 && !DiyanetHicriHelper.IsSupportedMonth(_gorunenHicriYil - 1, 12)) return;
             _gorunenHicriAy--;
             if (_gorunenHicriAy < 1)
             {
@@ -80,6 +81,7 @@ namespace hadis
 
         private void SonrakiAy_Clicked(object sender, EventArgs e)
         {
+            if (_gorunenHicriAy == 12 && !DiyanetHicriHelper.IsSupportedMonth(_gorunenHicriYil + 1, 1)) return;
             _gorunenHicriAy++;
             if (_gorunenHicriAy > 12)
             {
@@ -120,6 +122,7 @@ namespace hadis
                 // Bugünü hesapla (Diyanet'e göre)
                 var bugun = DateTime.Now;
                 var (bugunHicriGun, bugunHicriAy, bugunHicriYil) = DiyanetHicriHelper.GetHicriTarih(bugun);
+                bool bugunDestekleniyor = DiyanetHicriHelper.IsSupported(bugun);
 
                 // Bu aydaki önemli günleri bul
                 var ayinOnemliGunleri = OnemliGunler
@@ -135,7 +138,7 @@ namespace hadis
 
                     DateTime gunMiladi = DiyanetHicriHelper.HicriToMiladi(_gorunenHicriYil, _gorunenHicriAy, gun);
 
-                    bool bugunMu = (gun == bugunHicriGun && _gorunenHicriAy == bugunHicriAy && _gorunenHicriYil == bugunHicriYil);
+                    bool bugunMu = bugunDestekleniyor && gun == bugunHicriGun && _gorunenHicriAy == bugunHicriAy && _gorunenHicriYil == bugunHicriYil;
                     bool onemliGunMu = ayinOnemliGunleri.Any(g => g.Gun == gun);
 
                     var hucre = GunHucresiOlustur(gun, gunMiladi.Day, bugunMu, onemliGunMu, sutun == 4); // Cuma = column 4
@@ -261,15 +264,8 @@ namespace hadis
             foreach (var gun in ayinGunleri.OrderBy(g => g.Gun))
             {
                 // Miladi karşılığını hesapla (Diyanet'e göre)
-                DateTime miladiTarih;
-                try
-                {
-                    miladiTarih = DiyanetHicriHelper.HicriToMiladi(_gorunenHicriYil, _gorunenHicriAy, gun.Gun);
-                }
-                catch
-                {
-                    continue;
-                }
+                var miladiTarih = DiyanetHicriHelper.HicriToMiladi(_gorunenHicriYil, _gorunenHicriAy, gun.Gun);
+                if (miladiTarih == DateTime.MinValue) continue;
 
                 var frame = new Border
                 {
@@ -335,7 +331,7 @@ namespace hadis
                 var bugun = DateTime.Now;
                 var (bugunHicriGun, bugunHicriAy, _) = DiyanetHicriHelper.GetHicriTarih(bugun);
 
-                if (gun.Gun == bugunHicriGun && gun.Ay == bugunHicriAy)
+                if (DiyanetHicriHelper.IsSupported(bugun) && gun.Gun == bugunHicriGun && gun.Ay == bugunHicriAy)
                 {
                     var bugunLabel = new Label
                     {

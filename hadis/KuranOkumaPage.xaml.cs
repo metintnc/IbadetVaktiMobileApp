@@ -63,19 +63,33 @@ namespace hadis
 
         private async void OnZoomInClicked(object sender, EventArgs e)
         {
-            if (_currentScale < 2.2)
+            try
             {
-                _currentScale = Math.Min(2.2, _currentScale + 0.15);
-                await UpdateZoomAsync();
+                if (_currentScale < 2.2)
+                {
+                    _currentScale = Math.Min(2.2, _currentScale + 0.15);
+                    await UpdateZoomAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
         private async void OnZoomOutClicked(object sender, EventArgs e)
         {
-            if (_currentScale > 1.0)
+            try
             {
-                _currentScale = Math.Max(1.0, _currentScale - 0.15);
-                await UpdateZoomAsync();
+                if (_currentScale > 1.0)
+                {
+                    _currentScale = Math.Max(1.0, _currentScale - 0.15);
+                    await UpdateZoomAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
@@ -216,24 +230,31 @@ namespace hadis
 
         private async void OnGoToPageClicked(object sender, EventArgs e)
         {
-            string result = await DisplayPromptAsync("Sayfaya Git", 
-                "Gitmek istediğiniz sayfa numarasını girin (0 - 604):",
-                "Git", 
-                "İptal", 
-                placeholder: (_currentPageNumber - 1).ToString(),
-                maxLength: 3, 
-                keyboard: Keyboard.Numeric);
-
-            if (!string.IsNullOrWhiteSpace(result) && int.TryParse(result, out int targetPage))
+            try
             {
-                if (targetPage >= 0 && targetPage < TotalPages)
+                string result = await DisplayPromptAsync("Sayfaya Git", 
+                    "Gitmek istediğiniz sayfa numarasını girin (0 - 604):",
+                    "Git", 
+                    "İptal", 
+                    placeholder: (_currentPageNumber - 1).ToString(),
+                    maxLength: 3, 
+                    keyboard: Keyboard.Numeric);
+
+                if (!string.IsNullOrWhiteSpace(result) && int.TryParse(result, out int targetPage))
                 {
-                    PageCarousel.ScrollTo(targetPage, position: ScrollToPosition.Center, animate: false);
+                    if (targetPage >= 0 && targetPage < TotalPages)
+                    {
+                        PageCarousel.ScrollTo(targetPage, position: ScrollToPosition.Center, animate: false);
+                    }
+                    else
+                    {
+                        await DisplayAlert("Hata", "Lütfen 0 ile 604 arasında geçerli bir sayfa numarası girin.", "Tamam");
+                    }
                 }
-                else
-                {
-                    await DisplayAlert("Hata", "Lütfen 0 ile 604 arasında geçerli bir sayfa numarası girin.", "Tamam");
-                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
             }
         }
 
@@ -367,7 +388,14 @@ namespace hadis
 
         private async void OnBackClicked(object sender, EventArgs e)
         {
-            await Navigation.PopAsync();
+            try
+            {
+                await Navigation.PopAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         protected override void OnAppearing()

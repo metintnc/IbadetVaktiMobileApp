@@ -94,36 +94,63 @@ namespace hadis
 
         private async void KuranMealButton_Clicked(object sender, TappedEventArgs e)
         {
-            if (sender is VisualElement element)
-                await element.TapBounce(0.94, 80);
+            try
+            {
+                if (sender is VisualElement element)
+                    await element.TapBounce(0.94, 80);
 
-            var page = _serviceProvider.GetRequiredService<Kuran>();
-            await Navigation.PushAsync(page);
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<Kuran>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void ArapcaKuranButton_Clicked(object sender, TappedEventArgs e)
         {
-            if (sender is VisualElement element)
-                await element.TapBounce(0.94, 80);
+            try
+            {
+                if (sender is VisualElement element)
+                    await element.TapBounce(0.94, 80);
 
-            var quranApi = _serviceProvider.GetRequiredService<QuranApiService>();
-            await Navigation.PushAsync(new KuranOkumaPage(quranApi, 1));
+                var quranApi = _serviceProvider.GetRequiredService<QuranApiService>();
+                await NavigationGuard.PushAsync(Navigation, () => new KuranOkumaPage(quranApi, 1));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void IlmihalButton_Clicked(object sender, TappedEventArgs e)
         {
-            if (sender is VisualElement element)
-                await element.TapBounce(0.94, 80);
+            try
+            {
+                if (sender is VisualElement element)
+                    await element.TapBounce(0.94, 80);
 
-            await Navigation.PushAsync(new Ilmihal());
+                await NavigationGuard.PushAsync(Navigation, () => new Ilmihal());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         private async void NamazHocasiButton_Clicked(object sender, TappedEventArgs e)
         {
-            if (sender is VisualElement element)
-                await element.TapBounce(0.94, 80);
+            try
+            {
+                if (sender is VisualElement element)
+                    await element.TapBounce(0.94, 80);
 
-            await Navigation.PushAsync(new NamazHocasi());
+                await NavigationGuard.PushAsync(Navigation, () => new NamazHocasi());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
         }
 
         protected override bool OnBackButtonPressed()
@@ -131,7 +158,8 @@ namespace hadis
             // Ana sayfaya (Vakitler) dön
             MainThread.BeginInvokeOnMainThread(async () =>
             {
-                await Shell.Current.GoToAsync("//MainPage");
+                try { await Shell.Current.GoToAsync("//MainPage"); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
             });
             return true;
         }
