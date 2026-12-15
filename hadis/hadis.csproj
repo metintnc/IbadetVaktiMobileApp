@@ -81,6 +81,8 @@
 		<MauiImage Include="Resources\Images\kaydet_white.svg" />
 		<MauiImage Include="Resources\Images\kaydet_filled_white.svg" />
 		<MauiImage Include="Resources\Images\z.webp" />
+		<MauiImage Include="Resources\Images\bg_light.webp" />
+		<MauiImage Include="Resources\Images\bg_dark.webp" />
 		
 		<!-- AspectFill scales these full-screen bitmaps. Avoid first expanding them from mdpi. -->
 		<TabBackground Include="Resources\Images\sun_*.webp;Resources\Images\kuranarkaplan.webp;Resources\Images\kuran_light.webp" />
