@@ -43,7 +43,7 @@
                       Padding="12,4,12,6">
 
                 <!-- 1. Vakitler Sekmesi -->
-                <Grid Grid.Column="0" x:Name="TabVakitler" BackgroundColor="Transparent" Padding="0, 4">
+                <Grid Grid.Column="0" x:Name="TabVakitler" SemanticProperties.Description="Vakitler sekmesi" SemanticProperties.Hint="Açmak için çift dokunun" BackgroundColor="Transparent" Padding="0, 4">
                     <Grid.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnTabTapped" CommandParameter="Vakitler" />
                     </Grid.GestureRecognizers>
@@ -65,7 +65,7 @@
                 </Grid>
 
                 <!-- 2. Kütüphane Sekmesi -->
-                <Grid Grid.Column="1" x:Name="TabKutuphane" BackgroundColor="Transparent" Padding="0, 4">
+                <Grid Grid.Column="1" x:Name="TabKutuphane" SemanticProperties.Description="Kütüphane sekmesi" SemanticProperties.Hint="Açmak için çift dokunun" BackgroundColor="Transparent" Padding="0, 4">
                     <Grid.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnTabTapped" CommandParameter="Kutuphane" />
                     </Grid.GestureRecognizers>
@@ -87,7 +87,7 @@
                 </Grid>
 
                 <!-- 3. Kıble Sekmesi -->
-                <Grid Grid.Column="2" x:Name="TabKible" BackgroundColor="Transparent" Padding="0, 4">
+                <Grid Grid.Column="2" x:Name="TabKible" SemanticProperties.Description="Kıble sekmesi" SemanticProperties.Hint="Açmak için çift dokunun" BackgroundColor="Transparent" Padding="0, 4">
                     <Grid.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnTabTapped" CommandParameter="Kible" />
                     </Grid.GestureRecognizers>
@@ -109,7 +109,7 @@
                 </Grid>
 
                 <!-- 4. Zikir Sekmesi -->
-                <Grid Grid.Column="3" x:Name="TabZikir" BackgroundColor="Transparent" Padding="0, 4">
+                <Grid Grid.Column="3" x:Name="TabZikir" SemanticProperties.Description="Zikirmatik sekmesi" SemanticProperties.Hint="Açmak için çift dokunun" BackgroundColor="Transparent" Padding="0, 4">
                     <Grid.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnTabTapped" CommandParameter="Zikir" />
                     </Grid.GestureRecognizers>
@@ -131,7 +131,7 @@
                 </Grid>
 
                 <!-- 5. Ayarlar Sekmesi -->
-                <Grid Grid.Column="4" x:Name="TabAyarlar" BackgroundColor="Transparent" Padding="0, 4">
+                <Grid Grid.Column="4" x:Name="TabAyarlar" SemanticProperties.Description="Ayarlar sekmesi" SemanticProperties.Hint="Açmak için çift dokunun" BackgroundColor="Transparent" Padding="0, 4">
                     <Grid.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnTabTapped" CommandParameter="Ayarlar" />
                     </Grid.GestureRecognizers>
