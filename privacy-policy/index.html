@@ -114,23 +114,33 @@
     <div class="container">
         <h1>🕌 Gizlilik Politikası</h1>
         <p class="app-name">İbadet Vakti</p>
-        <p class="update-date">Son Güncelleme: 26 Kasım 2026</p>
+        <p class="update-date">Son Güncelleme: 20 Aralık 2026</p>
 
         <div class="highlight">
             <p><strong>Özet:</strong> İbadet Vakti uygulaması gizliliğinize saygı duyar. Kişisel verilerinizi
-                satmaz. Konum bilgileriniz namaz vakitleri ve kıble için cihazda işlenir; yakındaki camiler
-                özelliği kullanıldığında yaklaşık konumunuz harita servislerine gönderilebilir.</p>
+                satmaz. Kıble yönü cihazınızda hesaplanır. Namaz vakitlerini ve haritayı getirmek için
+                bazı özelliklerde konumunuz (enlem ve boylam) aşağıda adı geçen servislere gönderilir:
+                GPS ile konum kullandığınızda ya da Türkiye dışında bir yer seçtiğinizde namaz vakti servisine,
+                yakındaki camiler özelliğini kullandığınızda harita servislerine.</p>
         </div>
 
         <h2><span class="emoji">📍</span>Konum Verileri</h2>
         <p>Uygulamamız, aşağıdaki özellikler için konum bilgilerinize ihtiyaç duyar:</p>
         <ul>
-            <li><strong>Namaz vakitleri:</strong> Bulunduğunuz konuma özel doğru vakitleri hesaplamak için</li>
-            <li><strong>Kıble pusulası:</strong> Kabe'nin yönünü doğru göstermek için</li>
+            <li><strong>Namaz vakitleri:</strong> Bulunduğunuz konuma özel doğru vakitleri almak için</li>
+            <li><strong>Kıble pusulası:</strong> Kabe'nin yönünü doğru göstermek için. Yön hesabı ve manyetik sapma
+                düzeltmesi cihazınızda yapılır, konum bu amaçla sunucuya gönderilmez</li>
             <li><strong>Yakındaki camiler:</strong> Çevrenizde bulunan camileri haritada listelemek için</li>
             <li><strong>Nasıl saklanır:</strong> Manuel konum ve son kullanılan konum tercihleri cihazda saklanır</li>
-            <li><strong>Paylaşım:</strong> Yakındaki camiler özelliğinde yaklaşık konumunuz Overpass/OpenStreetMap
-                servislerine gönderilir</li>
+            <li><strong>Paylaşım (namaz vakitleri):</strong> Türkiye'de il/ilçe seçtiğinizde yalnızca il ve ilçe bilgisi
+                kullanılır. GPS ile bulunan konum ya da Türkiye dışındaki bir yer için vakitler,
+                konumunuzun enlem ve boylamı <a href="https://aladhan.com" target="_blank">Aladhan</a>
+                (api.aladhan.com) servisine gönderilerek alınır</li>
+            <li><strong>Paylaşım (yakındaki camiler):</strong> Bu özelliği kullandığınızda konumunuzun enlem ve boylamı,
+                çevredeki camileri bulmak için Overpass/OpenStreetMap servislerine gönderilir</li>
+            <li><strong>Adres çözümleme:</strong> GPS ile bulunan konumun şehir/ilçe adına çevrilmesi için cihazınızın
+                kendi adres çözümleme servisi kullanılır; bu işlem cihazın sağlayıcısına (örneğin Google) ait
+                bir servis tarafından yürütülür</li>
         </ul>
         <p>Konum iznini dilediğiniz zaman cihaz ayarlarından iptal edebilirsiniz. Bu durumda, konumunuzu manuel
             olarak şehir listesinden seçebilirsiniz.</p>
@@ -139,14 +149,20 @@
         <p>Uygulamamız internet bağlantısını aşağıdaki amaçlarla kullanır:</p>
         <ul>
             <li><strong>Namaz vakitleri:</strong> Güncel vakitleri almak için (veriler önbelleğe alınır; çevrimdışı
-                çalışır)</li>
-            <li><strong>Kuran-ı Kerim:</strong> Sure ve ayet verilerini yüklemek için</li>
+                çalışır). Türkiye vakitleri, Diyanet verilerini aktaran ve Microsoft Azure üzerinde barındırılan
+                uygulama sunucumuzdan; GPS ya da yurt dışı vakitleri yukarıda belirtildiği gibi Aladhan servisinden alınır</li>
+            <li><strong>Kuran-ı Kerim:</strong> Ayet metni ve mealleri kuran-meali.com.tr ile api.alquran.cloud
+                servislerinden, okuma sayfası görselleri ve güncelleme bilgisi GitHub (raw.githubusercontent.com)
+                üzerinden indirilir. Bu isteklerde yalnızca istenen sure/sayfa bilgisi iletilir</li>
             <li><strong>Yakındaki camiler:</strong> Cami konumlarını almak için <a href="https://www.openstreetmap.org"
                     target="_blank">OpenStreetMap</a> / <a href="https://overpass-api.de" target="_blank">Overpass
-                    API</a> hizmeti kullanılır. Bu özellik açıkça kullanıldığında yaklaşık konumunuz cami listesini
+                    API</a> hizmeti kullanılır. Bu özellik açıkça kullanıldığında konumunuz (enlem ve boylam) cami listesini
                 getirmek için bu servislere iletilir.</li>
-            <li><strong>Harita ve yol tarifi:</strong> Harita döşemeleri OpenStreetMap üzerinden alınır; yol tarifi
+            <li><strong>Harita ve yol tarifi:</strong> Harita döşemeleri OpenStreetMap üzerinden alınır, harita
+                kütüphanesi (Leaflet) unpkg.com üzerinden yüklenir; yol tarifi
                 bağlantısı seçildiğinde Google Maps veya cihazınızdaki uygun harita uygulaması açılabilir.</li>
+            <li><strong>IP adresi:</strong> Yukarıdaki tüm servisler, internet isteklerinin doğası gereği cihazınızın
+                IP adresini görür. Bu adres bizim tarafımızdan kişisel bir profil oluşturmak için kullanılmaz.</li>
             <li><strong>Reklamlar:</strong> Uygulama AdMob reklam SDK'sı kullanır. Reklam sağlayıcısının cihaz bilgisi,
                 reklam kimliği ve izin tercihleriyle ilgili politikaları geçerli olabilir.</li>
         </ul>
