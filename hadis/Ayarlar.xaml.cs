@@ -88,7 +88,22 @@ namespace hadis
         {
             try
             {
-                await DisplayAlert("Bilgi", "Widget özelliği yapım aşamasındadır. Yakında eklenecektir!", "Tamam");
+#if ANDROID
+                // Launcher destekliyorsa widget'ı doğrudan ana ekrana eklemeyi öner.
+                var context = global::Android.App.Application.Context;
+                var widgetManager = global::Android.Appwidget.AppWidgetManager.GetInstance(context);
+                if (OperatingSystem.IsAndroidVersionAtLeast(26) && widgetManager != null &&
+                    widgetManager.IsRequestPinAppWidgetSupported)
+                {
+                    var provider = new global::Android.Content.ComponentName(
+                        context, Java.Lang.Class.FromType(typeof(global::hadis.Platforms.Android.ClockWeatherWidget)));
+                    if (widgetManager.RequestPinAppWidget(provider, null, null))
+                        return;
+                }
+#endif
+                await DisplayAlert("Widget Ekle",
+                    "Ana ekranınızda boş bir yere uzun basın, \"Widget'lar\" bölümünden \"Namaz Vakti Widget\"ı seçip ekleyin.",
+                    "Tamam");
             }
             catch (Exception ex)
             {
