@@ -112,6 +112,39 @@ namespace hadis.Tests
         }
 
         [Fact]
+        public void PersistentNotificationCountsDownToTheNextPrayer()
+        {
+            var now = DateTime.Now;
+            var times = new Dictionary<string, DateTime>
+            {
+                { "Imsak", now.AddHours(-9) },
+                { "gunes", now.AddHours(-7) },
+                { "Ogle", now.AddHours(-2) },
+                { "Ikindi", now.AddHours(1).AddMinutes(12) },
+                { "Aksam", now.AddHours(4) },
+                { "Yatsi", now.AddHours(5) }
+            };
+
+            var (title, message, target) = PrayerTimeHelper.BuildPersistentNotification(times);
+
+            Assert.Equal("İkindi vaktine kalan süre", title);
+            Assert.NotNull(target);
+            Assert.InRange((target!.Value - times["Ikindi"]).TotalSeconds, -2, 2);
+            Assert.Contains("İkindi", message);
+        }
+
+        [Fact]
+        public void PersistentNotificationHasNoCountdownWhenNoPrayerIsLeft()
+        {
+            var times = CreatePrayerTimes(DateTime.Today.AddDays(-1), 5, 7, 12, 15, 18, 20);
+
+            var (title, _, target) = PrayerTimeHelper.BuildPersistentNotification(times);
+
+            Assert.Equal("Vakit bilgisi bekleniyor", title);
+            Assert.Null(target);
+        }
+
+        [Fact]
         public void AfterYatsiWithoutTomorrowDoesNotInventAnImsak()
         {
             var times = CreatePrayerTimes(DateTime.Today.AddDays(-1), 5, 7, 12, 15, 18, 20);

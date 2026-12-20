@@ -13,26 +13,51 @@ namespace hadis.Platforms.Android.Services
         {
             try
             {
-                if (!AndroidX.Core.App.NotificationManagerCompat.From(context).AreNotificationsEnabled())
+                var notificationService = GetNotificationService(context);
+                if (notificationService == null)
                     return;
-
-                // MauiApplication.Current, süreç alıcı için başlatıldığında da hazırdır.
-                var services = MauiApplication.Current?.Services
-                               ?? App.Current?.Handler?.MauiContext?.Services;
-
-                if (services?.GetService<IAppNotificationService>() is not NotificationService notificationService)
-                {
-                    System.Diagnostics.Debug.WriteLine("❌ Bildirim servisi bulunamadı");
-                    return;
-                }
 
                 await notificationService.ScheduleMultiDayNotificationsAsync(7, requestPermission: false);
+                await notificationService.RefreshPersistentNotificationAsync();
                 System.Diagnostics.Debug.WriteLine("✅ Arka plan bildirim zamanlaması tamamlandı");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"❌ Arka plan zamanlama hatası: {ex.Message}");
             }
+        }
+
+        /// <summary>Yalnızca kalıcı bildirimi yeniler (vakit anında sonraki vakte geçmek için).</summary>
+        internal static async Task RefreshPersistentAsync(Context context)
+        {
+            try
+            {
+                var notificationService = GetNotificationService(context);
+                if (notificationService == null)
+                    return;
+
+                await notificationService.RefreshPersistentNotificationAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"❌ Kalıcı bildirim yenileme hatası: {ex.Message}");
+            }
+        }
+
+        private static NotificationService? GetNotificationService(Context context)
+        {
+            if (!AndroidX.Core.App.NotificationManagerCompat.From(context).AreNotificationsEnabled())
+                return null;
+
+            // MauiApplication.Current, süreç alıcı için başlatıldığında da hazırdır.
+            var services = MauiApplication.Current?.Services
+                           ?? App.Current?.Handler?.MauiContext?.Services;
+
+            if (services?.GetService<IAppNotificationService>() is NotificationService notificationService)
+                return notificationService;
+
+            System.Diagnostics.Debug.WriteLine("❌ Bildirim servisi bulunamadı");
+            return null;
         }
     }
 }

@@ -797,8 +797,7 @@ namespace hadis.ViewModels
 
                         if (Preferences.Default.Get("PersistentNotificationEnabled", false))
                         {
-                            PersistentNotificationUpdater.UpdatePrayerTimes(vakitler);
-                            PersistentNotificationUpdater.StartUpdating(_notificationService, vakitler);
+                            PersistentNotificationUpdater.StartUpdating(_notificationService);
                         }
 
                         if (!_prefetchDone)
@@ -898,7 +897,6 @@ namespace hadis.ViewModels
                 HicriTarih = PrayerTimeHelper.GetHicriTarih();
                 UpdateAllPrayerTimes();
                 UpdateCountdown();
-                if (place.Primary) PersistentNotificationUpdater.UpdatePrayerTimes(times);
             }
             catch (Exception ex)
             {

@@ -65,6 +65,7 @@ namespace hadis
             try
             {
                 System.Diagnostics.Debug.WriteLine("📱 Uygulama ön plana geldi");
+                PersistentNotificationUpdater.ResumeUpdating();
                 if (sender is Window { Page: Shell shell } && shell.CurrentPage is hadis.MainPage page)
                     await page.RefreshOnResumeAsync();
             }
