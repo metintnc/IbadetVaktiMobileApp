@@ -46,6 +46,12 @@ namespace hadis.Services
         // Paket adınız: com.metintnc.namazvakti
         public const string PackageName = "com.metintnc.namazvakti";
 
+        /// <summary>
+        /// Zorunlu güncelleme bekleniyorsa true. Güncelleme penceresi ana sayfadadır; alt sekme çubuğu
+        /// ile diğer sayfalara geçilip uygulamanın kullanılmaya devam etmesini engellemek için kullanılır.
+        /// </summary>
+        public static bool ForceUpdatePending { get; set; }
+
         // Yedek / Zorunlu Durum Kontrolü için GitHub URL
         public static string DefaultConfigUrl = "https://raw.githubusercontent.com/metintnc/IbadetVaktiMobileApp/main/version.json";
 
