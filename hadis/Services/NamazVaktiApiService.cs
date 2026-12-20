@@ -37,6 +37,13 @@ namespace hadis.Services
         {
             try
             {
+                // Bu değerler uygulama paketinden okunabilir (gizli değildir); en azından düz HTTP ile asla gönderme.
+                if (_httpClient.BaseAddress?.Scheme != Uri.UriSchemeHttps)
+                {
+                    System.Diagnostics.Debug.WriteLine("API adresi HTTPS değil; kimlik başlıkları eklenmedi.");
+                    return;
+                }
+
                 _httpClient.DefaultRequestHeaders.Add("UserName", ApiSecrets.UserName);
                 _httpClient.DefaultRequestHeaders.Add("SecretCode", ApiSecrets.SecretCode);
                 _httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
