@@ -70,30 +70,23 @@ namespace hadis
             var directory = Path.Combine(FileSystem.CacheDirectory, "mushaf");
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, $"{_number}.jpg");
-            if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > DateTime.UtcNow.AddDays(-30))
+
+            // Page scans never change, so a saved copy stays usable at any age, even offline.
+            // Copies older than 30 days are renewed quietly in the background; if that fails
+            // (no network) the old file keeps being shown instead of an error.
+            if (File.Exists(path) && new FileInfo(path).Length > 0)
+            {
+                if (File.GetLastWriteTimeUtc(path) <= DateTime.UtcNow.AddDays(-30))
+                    _ = Task.Run(() => RenewAsync(path));
                 return path;
+            }
 
             for (int attempt = 0; ; attempt++)
             {
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    var data = await Client.GetByteArrayAsync($"{ImageUrlPrefix}{_number}.jpg", token);
-                    if (data.Length < 4 || data[0] != 0xff || data[1] != 0xd8 ||
-                        data[^2] != 0xff || data[^1] != 0xd9)
-                        throw new InvalidDataException("Geçersiz sayfa görseli.");
-
-                    // Only publish complete files, even when a swipe cancels a write.
-                    var temporary = path + "." + Guid.NewGuid().ToString("N");
-                    try
-                    {
-                        await File.WriteAllBytesAsync(temporary, data, token);
-                        File.Move(temporary, path, overwrite: true);
-                    }
-                    finally
-                    {
-                        File.Delete(temporary);
-                    }
+                    await DownloadAsync(path, token);
                     return path;
                 }
                 catch (Exception ex) when (attempt < 2 && !token.IsCancellationRequested &&
@@ -101,6 +94,38 @@ namespace hadis
                 {
                     await Task.Delay(400 << attempt, token);
                 }
+            }
+        }
+
+        private async Task RenewAsync(string path)
+        {
+            try
+            {
+                await DownloadAsync(path, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Mushaf {_number} yenilenemedi, eski kopya kullanılıyor: {ex.Message}");
+            }
+        }
+
+        private async Task DownloadAsync(string path, CancellationToken token)
+        {
+            var data = await Client.GetByteArrayAsync($"{ImageUrlPrefix}{_number}.jpg", token);
+            if (data.Length < 4 || data[0] != 0xff || data[1] != 0xd8 ||
+                data[^2] != 0xff || data[^1] != 0xd9)
+                throw new InvalidDataException("Geçersiz sayfa görseli.");
+
+            // Only publish complete files, even when a swipe cancels a write.
+            var temporary = path + "." + Guid.NewGuid().ToString("N");
+            try
+            {
+                await File.WriteAllBytesAsync(temporary, data, token);
+                File.Move(temporary, path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporary);
             }
         }
     }
