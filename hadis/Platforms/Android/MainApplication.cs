@@ -34,13 +34,13 @@ namespace hadis
                 prayerChannel.EnableVibration(true);
                 prayerChannel.EnableLights(true);
 
-                // Persistent Notification Channel - SILINEMEZ
+                // Persistent Notification Channel
                 var persistentChannel = new NotificationChannel(
                     "persistent_channel",
                     "Sürekli Bildirim",
                     NotificationImportance.Low)
                 {
-                    Description = "Vakitleri gösteren sürekli bildirim - Silinemez",
+                    Description = "Sıradaki vakte kalan süreyi gösteren sürekli bildirim",
                     LockscreenVisibility = NotificationVisibility.Public
                 };
                 persistentChannel.EnableVibration(false);
