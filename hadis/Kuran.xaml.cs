@@ -139,15 +139,16 @@ namespace hadis
 
         private void SearchEntry_TextChanged(object sender, TextChangedEventArgs e)
         {
-            var aramaMetni = e.NewTextValue?.Trim().ToLower() ?? "";
+            // Aksan ve büyük/küçük harf farkı yok sayılır: "fatiha" → "Fâtiha", "ihlas" → "İhlâs".
+            var aramaMetni = TurkishSearch.Normalize(e.NewTextValue?.Trim());
 
             if (_activeTab == "Cuzler")
             {
                 _filtreCuzler = string.IsNullOrWhiteSpace(aramaMetni)
                     ? _tumCuzler
                     : _tumCuzler.Where(c =>
-                        c.Baslik.ToLower().Contains(aramaMetni) ||
-                        c.Aciklama.ToLower().Contains(aramaMetni) ||
+                        TurkishSearch.Contains(c.Baslik, aramaMetni) ||
+                        TurkishSearch.Contains(c.Aciklama, aramaMetni) ||
                         c.CuzNo.ToString().Contains(aramaMetni)).ToList();
                 CuzListesi.ItemsSource = _filtreCuzler;
                 return;
@@ -160,10 +161,10 @@ namespace hadis
             else
             {
                 _filtreSureler = _tumSureler.Where(s =>
-                    s.Ad.ToLower().Contains(aramaMetni) ||
+                    TurkishSearch.Contains(s.Ad, aramaMetni) ||
                     s.SureNo.ToString().Contains(aramaMetni) ||
-                    s.Inis.ToLower().Contains(aramaMetni) ||
-                    s.InisKisa.ToLower().Contains(aramaMetni)
+                    TurkishSearch.Contains(s.Inis, aramaMetni) ||
+                    TurkishSearch.Contains(s.InisKisa, aramaMetni)
                 ).ToList();
             }
             SureListesi.ItemsSource = _filtreSureler;
