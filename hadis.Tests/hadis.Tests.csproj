@@ -21,6 +21,7 @@
     <Compile Include="..\hadis\Models\Sure.cs" Link="Models\Sure.cs" />
     <Compile Include="..\hadis\Services\KuranDataService.cs" Link="Services\KuranDataService.cs" />
     <Compile Include="..\hadis\Helpers\DiyanetHicriHelper.cs" Link="Helpers\DiyanetHicriHelper.cs" />
+    <Compile Include="..\hadis\Helpers\TurkishSearch.cs" Link="Helpers\TurkishSearch.cs" />
   </ItemGroup>
 
   <ItemGroup>
