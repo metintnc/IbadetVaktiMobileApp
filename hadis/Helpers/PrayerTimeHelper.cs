@@ -81,13 +81,16 @@ namespace hadis.Helpers
         }
 
         /// <summary>
-        /// Sürekli bildirim için başlık ve mesaj oluşturur
+        /// Sürekli bildirim için başlık, mesaj ve geri sayımın biteceği anı oluşturur.
+        /// Kalan süre başlığa yazılmaz: bildirim sayaçla (sistem ekranı kendisi güncelleyerek) gösterir;
+        /// uygulama kapalıyken de doğru kalır. Sonraki vakit yoksa hedef <c>null</c> olur.
         /// </summary>
-        public static (string Title, string Message) BuildPersistentNotificationContent(Dictionary<string, DateTime> times)
+        public static (string Title, string Message, DateTime? CountdownTarget) BuildPersistentNotification(Dictionary<string, DateTime> times)
         {
             var (shortName, remaining) = GetNextPrayerShort(times);
 
-            string title = string.IsNullOrEmpty(shortName) ? "Vakit bilgisi bekleniyor" : $"{shortName} vaktine {remaining.Hours:D2}:{remaining.Minutes:D2} kaldı";
+            string title = string.IsNullOrEmpty(shortName) ? "Vakit bilgisi bekleniyor" : $"{shortName} vaktine kalan süre";
+            DateTime? target = string.IsNullOrEmpty(shortName) ? null : DateTime.Now + remaining;
             string message = $"İmsak {times["Imsak"]:HH:mm} | " +
                             $"Güneş {times["gunes"]:HH:mm} | " +
                             $"Öğle {times["Ogle"]:HH:mm} | " +
@@ -95,7 +98,7 @@ namespace hadis.Helpers
                             $"Akşam {times["Aksam"]:HH:mm} | " +
                             $"Yatsı {times["Yatsi"]:HH:mm}";
 
-            return (title, message);
+            return (title, message, target);
         }
 
         /// <summary>

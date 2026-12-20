@@ -246,11 +246,10 @@ namespace hadis
                         
                         if (vakitler != null)
                         {
-                            var (title, message) = hadis.Helpers.PrayerTimeHelper.BuildPersistentNotificationContent(vakitler);
-                            await _notificationService.ShowPersistentNotificationAsync(title, message);
+                            await _notificationService.UpdatePersistentNotificationAsync(vakitler);
                             
                             // GÃ¼ncelleyiciyi baÅŸlat
-                            Services.PersistentNotificationUpdater.StartUpdating(_notificationService, vakitler);
+                            Services.PersistentNotificationUpdater.StartUpdating(_notificationService);
                         }
                         else
                         {

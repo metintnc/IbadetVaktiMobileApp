@@ -2,15 +2,19 @@
 
 namespace hadis.Services
 {
+    /// <summary>
+    /// Uygulama açıkken kalıcı bildirimi vakit değiştiğinde yeniler. Geri sayımı bildirimin kendi
+    /// sayacı çizer; bu sınıf yalnızca sayaç bitince bir sonraki vakte geçer. Uygulama kapalıyken
+    /// aynı işi <c>PersistentNotificationRefreshReceiver</c> alarmı yapar.
+    /// </summary>
     public class PersistentNotificationUpdater
     {
         private static System.Timers.Timer? _updateTimer;
         private static IAppNotificationService? _notificationService;
-        private static Dictionary<string, DateTime>? _prayerTimes;
         private static readonly object _lock = new object();
         private static readonly SemaphoreSlim _updateGate = new(1, 1);
 
-        public static void StartUpdating(IAppNotificationService notificationService, Dictionary<string, DateTime> prayerTimes)
+        public static void StartUpdating(IAppNotificationService notificationService)
         {
             lock (_lock)
             {
@@ -18,18 +22,18 @@ namespace hadis.Services
                 StopUpdating();
 
                 _notificationService = notificationService;
-                _prayerTimes = prayerTimes;
 
-                // Her dakika güncelle
-                _updateTimer = new System.Timers.Timer(60000); // 60 saniye
+                // Sayaç bitişini yarım dakikada bir kontrol et
+                _updateTimer = new System.Timers.Timer(30000);
                 _updateTimer.Elapsed += OnTimerElapsed;
                 _updateTimer.AutoReset = true;
                 _updateTimer.Start();
 
-                System.Diagnostics.Debug.WriteLine("📢 Sürekli bildirim güncelleyici başlatıldı (60 saniye aralıkla)");
+                System.Diagnostics.Debug.WriteLine("📢 Sürekli bildirim güncelleyici başlatıldı");
             }
         }
 
+        /// <summary>Uygulama arka plana geçince timer'ı durdurur; servis referansı korunur.</summary>
         public static void StopUpdating()
         {
             lock (_lock)
@@ -45,36 +49,43 @@ namespace hadis.Services
             }
         }
 
-        public static void UpdatePrayerTimes(Dictionary<string, DateTime> prayerTimes)
+        /// <summary>Uygulama ön plana dönünce timer'ı yeniden başlatır ve bildirimi hemen tazeler.</summary>
+        public static void ResumeUpdating()
         {
+            IAppNotificationService? service;
             lock (_lock)
             {
-                _prayerTimes = prayerTimes;
-                System.Diagnostics.Debug.WriteLine("🔄 Sürekli bildirim için vakitler güncellendi");
+                service = _notificationService;
             }
+
+            if (service == null || !Preferences.Default.Get("PersistentNotificationEnabled", false))
+                return;
+
+            StartUpdating(service);
+            _ = RefreshAsync(force: true);
         }
 
         private static void OnTimerElapsed(object? sender, ElapsedEventArgs e)
         {
-            _ = UpdateNotificationAsync();
+            _ = RefreshAsync(force: false);
         }
 
-        private static async Task UpdateNotificationAsync()
+        private static async Task RefreshAsync(bool force)
         {
             IAppNotificationService? service;
-            Dictionary<string, DateTime>? times;
-
-            // Thread-safe copy
             lock (_lock)
             {
                 service = _notificationService;
-                times = _prayerTimes;
             }
 
-            if (service == null || times == null)
+            if (service == null)
                 return;
 
             if (!Preferences.Default.Get("PersistentNotificationEnabled", false))
+                return;
+
+            // Sayaç hâlâ geçerliyse bildirime dokunma
+            if (!force && service.PersistentCountdownTarget is { } target && DateTime.Now < target)
                 return;
 
             if (!await _updateGate.WaitAsync(0))
@@ -82,9 +93,7 @@ namespace hadis.Services
 
             try
             {
-                var (title, message) = hadis.Helpers.PrayerTimeHelper.BuildPersistentNotificationContent(times);
-
-                await service.ShowPersistentNotificationAsync(title, message);
+                await service.RefreshPersistentNotificationAsync();
             }
             catch (Exception ex)
             {

@@ -20,7 +20,10 @@ namespace hadis.Services
         private const string DateBasedIdsMigratedKey = "DateBasedPrayerNotificationIdsMigrated";
 
         private static Dictionary<string, DateTime>? _cachedPrayerTimes;
+        private static DateTime? _persistentCountdownTarget;
         private readonly PrayerTimesService _prayerTimesService;
+
+        public DateTime? PersistentCountdownTarget => _persistentCountdownTarget;
 
         public NotificationService(PrayerTimesService prayerTimesService)
         {
@@ -196,21 +199,51 @@ namespace hadis.Services
             // Persistent notification'ı güncelle
             if (dayOffset == 0 && Preferences.Default.Get("PersistentNotificationEnabled", false))
             {
-                await UpdatePersistentNotification(prayerTimes);
+                await UpdatePersistentNotificationAsync(prayerTimes);
             }
         }
 
-        private async Task UpdatePersistentNotification(Dictionary<string, DateTime> prayerTimes)
+        public async Task UpdatePersistentNotificationAsync(Dictionary<string, DateTime> prayerTimes)
         {
             try
             {
-                var (title, message) = PrayerTimeHelper.BuildPersistentNotificationContent(prayerTimes);
-                await ShowPersistentNotificationAsync(title, message);
+                var (title, message, countdownTarget) = PrayerTimeHelper.BuildPersistentNotification(prayerTimes);
+                await ShowPersistentNotificationAsync(title, message, countdownTarget);
                 System.Diagnostics.Debug.WriteLine($"📌 Sürekli bildirim güncellendi: {title}");
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"⚠️ Persistent notification güncelleme hatası: {ex.Message}");
+            }
+        }
+
+        public async Task<bool> RefreshPersistentNotificationAsync()
+        {
+            try
+            {
+                if (!Preferences.Default.Get("PersistentNotificationEnabled", false))
+                    return false;
+
+                string sehir = Preferences.Default.Get("ManuelSehir", "");
+                string ilce = Preferences.Default.Get("ManuelIlce", "");
+                string ulke = Preferences.Default.Get("ManuelUlke", "Türkiye");
+                double lat = Preferences.Default.Get("ManuelLatitude", 0.0);
+                double lon = Preferences.Default.Get("ManuelLongitude", 0.0);
+
+                if (string.IsNullOrEmpty(sehir) && lat == 0.0 && lon == 0.0)
+                    return false;
+
+                var vakitler = await _prayerTimesService.GetCountdownTimesAsync(DateTime.Today, ilce, sehir, ulke, lat, lon);
+                if (vakitler == null)
+                    return false;
+
+                await UpdatePersistentNotificationAsync(vakitler);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"⚠️ Sürekli bildirim yenileme hatası: {ex.Message}");
+                return false;
             }
         }
 
@@ -370,10 +403,11 @@ namespace hadis.Services
             LocalNotificationCenter.Current.Cancel(notificationIds);
         }
 
-        public async Task ShowPersistentNotificationAsync(string title, string message)
+        public async Task ShowPersistentNotificationAsync(string title, string message, DateTime? countdownTo = null)
         {
             try
             {
+                _persistentCountdownTarget = countdownTo;
 #if ANDROID
                 var context = global::Android.App.Application.Context;
                 if (OperatingSystem.IsAndroidVersionAtLeast(26))
@@ -422,6 +456,23 @@ namespace hadis.Services
                     .SetCategory(AndroidX.Core.App.NotificationCompat.CategoryStatus)
                     .SetVisibility(AndroidX.Core.App.NotificationCompat.VisibilityPublic);
 
+                if (countdownTo.HasValue)
+                {
+                    // Geri sayımı sistem çizer: uygulama arka plandayken ya da kapalıyken de doğru kalır.
+                    builder.SetShowWhen(true)
+                        .SetWhen(new DateTimeOffset(countdownTo.Value).ToUnixTimeMilliseconds())
+                        .SetUsesChronometer(true)
+                        .SetChronometerCountDown(true);
+
+                    // Sayaç sıfırlanınca bir sonraki vakte geçmek için bildirimi vakit anında yenile.
+                    PersistentNotificationRefreshReceiver.Schedule(context, countdownTo.Value.AddSeconds(1));
+                }
+                else
+                {
+                    builder.SetShowWhen(false);
+                    PersistentNotificationRefreshReceiver.Cancel(context);
+                }
+
                 notificationManager.Notify(ID_PERSISTENT, builder.Build());
                 System.Diagnostics.Debug.WriteLine($"📌 Sürekli bildirim güncellendi: {title}");
                 await Task.CompletedTask;
@@ -437,7 +488,7 @@ namespace hadis.Services
                 var request = new NotificationRequest
                 {
                     NotificationId = ID_PERSISTENT,
-                    Title = title,
+                    Title = countdownTo.HasValue ? $"{title} ({countdownTo.Value:HH:mm})" : title,
                     Description = message,
                     Sound = null,
                 };
@@ -453,10 +504,13 @@ namespace hadis.Services
 
         public void CancelPersistentNotification()
         {
+            _persistentCountdownTarget = null;
 #if ANDROID
             try
             {
-                AndroidX.Core.App.NotificationManagerCompat.From(global::Android.App.Application.Context).Cancel(ID_PERSISTENT);
+                var context = global::Android.App.Application.Context;
+                PersistentNotificationRefreshReceiver.Cancel(context);
+                AndroidX.Core.App.NotificationManagerCompat.From(context).Cancel(ID_PERSISTENT);
                 System.Diagnostics.Debug.WriteLine("🗑️ Sürekli bildirim iptal edildi");
             }
             catch (Exception ex)
