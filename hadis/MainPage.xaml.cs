@@ -379,6 +379,20 @@ namespace hadis
             {
                 try
                 {
+                    // Eklenen bir şehir gösteriliyorsa ana şehrin vakitleri onun üzerine yazılmasın:
+                    // bağlantı gelince yalnızca gösterilen şehir, hata görünüyorsa yeniden yüklenir.
+                    if (_activeAdditionalCityIndex >= 0)
+                    {
+                        if (e.NetworkAccess != NetworkAccess.None &&
+                            _viewModel.IsInternetErrorVisible &&
+                            _activeAdditionalCityIndex < _additionalCities.Count)
+                        {
+                            var selected = _additionalCities[_activeAdditionalCityIndex];
+                            await _viewModel.ShowPrayerTimesForCityAsync(selected.Sehir, selected.Ilce, selected.Ulke, selected.Latitude, selected.Longitude);
+                        }
+                        return;
+                    }
+
                     await _viewModel.OnConnectivityChangedAsync(e.NetworkAccess);
                 }
                 catch (Exception ex)
