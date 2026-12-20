@@ -531,7 +531,8 @@ namespace hadis.ViewModels
             }
             catch (Exception ex)
             {
-                await App.Current.MainPage.DisplayAlert("Hata", ex.Message, "Tamam");
+                System.Diagnostics.Debug.WriteLine($"Konum bulma hatası: {ex}");
+                await App.Current.MainPage.DisplayAlert("Hata", "Konum bulunurken bir sorun oluştu. Lütfen tekrar deneyin.", "Tamam");
             }
             finally
             {
