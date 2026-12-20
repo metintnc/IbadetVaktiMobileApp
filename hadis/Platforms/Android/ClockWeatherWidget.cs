@@ -17,7 +17,6 @@ namespace hadis.Platforms.Android
     [IntentFilter(new string[] { 
         "android.appwidget.action.APPWIDGET_UPDATE",
         Intent.ActionTimeChanged,
-        Intent.ActionTimeTick,
         Intent.ActionTimezoneChanged
     })]
     [MetaData("android.appwidget.provider", Resource = "@xml/clock_weather_widget_info")]
@@ -56,7 +55,7 @@ namespace hadis.Platforms.Android
             var action = intent.Action;
             
             // Standard widget updates are dispatched by AppWidgetProvider.
-            if (action == Intent.ActionTimezoneChanged)
+            if (action == Intent.ActionTimezoneChanged || action == Intent.ActionTimeChanged)
             {
                 var appWidgetManager = AppWidgetManager.GetInstance(context);
                 var componentName = new ComponentName(context, Java.Lang.Class.FromType(typeof(ClockWeatherWidget)));
@@ -127,6 +126,9 @@ namespace hadis.Platforms.Android
                     views.SetOnClickPendingIntent(containerId, pendingIntent);
 
                 appWidgetManager.UpdateAppWidget(appWidgetId, views);
+
+                // Sayaç vakitte sıfırlanır; etiketin eskimemesi için o anda widget'ı yenile.
+                ScheduleNextRefresh(context, kalanSureSpan);
             }
             catch (Exception ex)
             {
@@ -169,12 +171,12 @@ namespace hadis.Platforms.Android
         {
              var now = DateTime.Now;
                 
-             if (namazVakitleri["Imsak"] > now) return ("Imsak", namazVakitleri["Imsak"] - now);
-             else if (namazVakitleri["Gunes"] > now) return ("Gunes", namazVakitleri["Gunes"] - now);
-             else if (namazVakitleri["Ogle"] > now) return ("Ogle", namazVakitleri["Ogle"] - now);
-             else if (namazVakitleri["Ikindi"] > now) return ("Ikindi", namazVakitleri["Ikindi"] - now);
-             else if (namazVakitleri["Aksam"] > now) return ("Aksam", namazVakitleri["Aksam"] - now);
-             else if (namazVakitleri["Yatsi"] > now) return ("Yatsi", namazVakitleri["Yatsi"] - now);
+             if (namazVakitleri["Imsak"] > now) return ("İmsak", namazVakitleri["Imsak"] - now);
+             else if (namazVakitleri["Gunes"] > now) return ("Güneş", namazVakitleri["Gunes"] - now);
+             else if (namazVakitleri["Ogle"] > now) return ("Öğle", namazVakitleri["Ogle"] - now);
+             else if (namazVakitleri["Ikindi"] > now) return ("İkindi", namazVakitleri["Ikindi"] - now);
+             else if (namazVakitleri["Aksam"] > now) return ("Akşam", namazVakitleri["Aksam"] - now);
+             else if (namazVakitleri["Yatsi"] > now) return ("Yatsı", namazVakitleri["Yatsi"] - now);
              return ("Veri Bekleniyor", TimeSpan.Zero);
         }
 
@@ -195,10 +197,19 @@ namespace hadis.Platforms.Android
                         original != date.Date)
                         return null;
                     
+                    // Önbellekteki saatler şehrin saat dilimindedir; cihaz başka bir dilimdeyse çevir.
+                    string? timeZoneId = root.TryGetProperty("TimeZoneId", out var zone) && zone.ValueKind == JsonValueKind.String
+                        ? zone.GetString()
+                        : null;
+
                     DateTime ParseTime(string timeStr)
                     {
                         if (string.IsNullOrEmpty(timeStr)) return DateTime.MinValue;
-                        try { return DateTime.Parse($"{date:yyyy-MM-dd} {timeStr}"); }
+                        try
+                        {
+                            var cityTime = DateTime.Parse($"{date:yyyy-MM-dd} {timeStr}", CultureInfo.InvariantCulture);
+                            return Helpers.PrayerTimeHelper.ToDeviceLocalTime(cityTime, timeZoneId);
+                        }
                         catch { return DateTime.MinValue; }
                     }
 
@@ -238,79 +249,45 @@ namespace hadis.Platforms.Android
             return null;
         }
 
-        private static string FormatKalanSure(TimeSpan kalan)
+        private const int RefreshRequestCode = 7779;
+
+        private static PendingIntent? CreateRefreshIntent(Context context)
         {
-            return $"{kalan.Hours}s {kalan.Minutes}d";
+            var appWidgetManager = AppWidgetManager.GetInstance(context);
+            var component = new ComponentName(context, Java.Lang.Class.FromType(typeof(ClockWeatherWidget)));
+            var ids = appWidgetManager?.GetAppWidgetIds(component);
+            if (ids == null || ids.Length == 0)
+                return null;
+
+            var intent = new Intent(context, typeof(ClockWeatherWidget));
+            intent.SetAction(AppWidgetManager.ActionAppwidgetUpdate);
+            intent.PutExtra(AppWidgetManager.ExtraAppwidgetIds, ids);
+            return PendingIntent.GetBroadcast(
+                context, RefreshRequestCode, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
         }
 
-        private static DateTime ParsePrayerTime(string? timeString)
-        {
-            if (string.IsNullOrEmpty(timeString))
-                return DateTime.Today;
-
-            try
-            {
-                return DateTime.Today + TimeSpan.Parse(timeString);
-            }
-            catch
-            {
-                return DateTime.Today;
-            }
-        }
-
-        private static async Task<(double latitude, double longitude)> GetLocationAsync(Context context)
+        private static void ScheduleNextRefresh(Context context, TimeSpan remaining)
         {
             try
             {
-                // .NET MAUI Preferences klasor adi: PackageName + ".xamarinessentials"
-                
-                // OtomatikKonum kontrolu
-                bool otomatikKonum = false;
-                double manuelLat = 0;
-                double manuelLon = 0;
-                
-                // SharedPreferences'tan oku
-                var prefsName = $"{context.PackageName}.xamarinessentials";
-                var prefs = context.GetSharedPreferences(prefsName, FileCreationMode.Private);
-                
-                if (prefs != null)
+                var alarmManager = (AlarmManager?)context.GetSystemService(Context.AlarmService);
+                var pendingIntent = CreateRefreshIntent(context);
+                if (alarmManager == null || pendingIntent == null)
+                    return;
+
+                if (remaining <= TimeSpan.Zero)
                 {
-                    // Boolean degerleri oku
-                    otomatikKonum = prefs.GetBoolean("OtomatikKonum", false);
-                    
-                    // Double degerleri oku - MAUI string olarak sakliyor
-                    var latStr = prefs.GetString("ManuelLatitude", "0");
-                    var lonStr = prefs.GetString("ManuelLongitude", "0");
-                    
-                    // Invariant culture ile parse et
-                    if (!string.IsNullOrEmpty(latStr) && !string.IsNullOrEmpty(lonStr))
-                    {
-                        if (double.TryParse(latStr, System.Globalization.NumberStyles.Any, 
-                            System.Globalization.CultureInfo.InvariantCulture, out double parsedLat))
-                        {
-                            manuelLat = parsedLat;
-                        }
-                        
-                        if (double.TryParse(lonStr, System.Globalization.NumberStyles.Any, 
-                            System.Globalization.CultureInfo.InvariantCulture, out double parsedLon))
-                        {
-                            manuelLon = parsedLon;
-                        }
-                    }
+                    alarmManager.Cancel(pendingIntent);
+                    return;
                 }
 
-                if (manuelLat != 0 && manuelLon != 0)
-                {
-                    return (manuelLat, manuelLon);
-                }
-
-                // Varsayilan konum (Istanbul)
-                return (41.0082, 28.9784);
+                long triggerAtMillis = DateTimeOffset.UtcNow.Add(remaining).AddSeconds(1).ToUnixTimeMilliseconds();
+                // Uyandırmayan alarm yeterli: ekran kapalıyken widget'ı gören yok, açılınca hemen tetiklenir.
+                alarmManager.SetAndAllowWhileIdle(AlarmType.Rtc, triggerAtMillis, pendingIntent);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Location error: {ex.Message}");
-                return (41.0082, 28.9784); // Istanbul
+                System.Diagnostics.Debug.WriteLine($"Widget yenileme alarmı kurulamadı: {ex.Message}");
             }
         }
 
@@ -322,6 +299,26 @@ namespace hadis.Platforms.Android
         public override void OnDisabled(Context? context)
         {
             base.OnDisabled(context);
+
+            // Son widget kaldırıldı: bekleyen yenileme alarmını bırakma.
+            if (context == null) return;
+            try
+            {
+                var alarmManager = (AlarmManager?)context.GetSystemService(Context.AlarmService);
+                var intent = new Intent(context, typeof(ClockWeatherWidget));
+                intent.SetAction(AppWidgetManager.ActionAppwidgetUpdate);
+                var pendingIntent = PendingIntent.GetBroadcast(
+                    context, RefreshRequestCode, intent, PendingIntentFlags.NoCreate | PendingIntentFlags.Immutable);
+                if (pendingIntent != null)
+                {
+                    alarmManager?.Cancel(pendingIntent);
+                    pendingIntent.Cancel();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Widget alarmı iptal edilemedi: {ex.Message}");
+            }
         }
     }
 }
