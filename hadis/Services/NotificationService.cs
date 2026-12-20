@@ -19,7 +19,6 @@ namespace hadis.Services
         private const int ScheduleWindowDays = 7;
         private const string DateBasedIdsMigratedKey = "DateBasedPrayerNotificationIdsMigrated";
 
-        private static Dictionary<string, DateTime>? _cachedPrayerTimes;
         private static DateTime? _persistentCountdownTarget;
         private readonly PrayerTimesService _prayerTimesService;
 
@@ -54,9 +53,6 @@ namespace hadis.Services
         public async Task ScheduleNotificationsAsync(Dictionary<string, DateTime> prayerTimes, int dayOffset = 0)
         {
             System.Diagnostics.Debug.WriteLine($"📢 ScheduleNotificationsAsync çağrıldı (dayOffset={dayOffset})");
-            
-            // Vakitleri cache'le
-            _cachedPrayerTimes = prayerTimes;
             
             if (!Preferences.Default.Get("NotificationsEnabled", true))
             {
@@ -313,7 +309,6 @@ namespace hadis.Services
 
                         if (vakitler != null)
                         {
-                            _cachedPrayerTimes = vakitler;
                             await ScheduleDayNotificationsAsync(vakitler, dayOffset);
                             System.Diagnostics.Debug.WriteLine($"✅ {targetDate:yyyy-MM-dd} bildirimleri zamanlandı (offset={dayOffset})");
                         }

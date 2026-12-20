@@ -20,9 +20,6 @@ namespace hadis
             
             // Tema değişikliklerini dinle
             RequestedThemeChanged += OnRequestedThemeChanged;
-            
-            // Uygulamayı açar açmaz arkaplanda PDF'i önbelleğe al
-            _ = OnbellekPdfAsync();
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
@@ -252,37 +249,6 @@ namespace hadis
                     // Fallback - Ana Koyu
                     UserAppTheme = AppTheme.Dark;
                     break;
-            }
-        }
-        
-        private async Task OnbellekPdfAsync()
-        {
-            try
-            {
-                await Task.Run(async () =>
-                {
-                    string localPdfPath = Path.Combine(FileSystem.AppDataDirectory, "kuran.pdf");
-                    
-                    // Dosya zaten varsa kopyalamayı atla
-                    if (File.Exists(localPdfPath))
-                        return;
-                    
-                    // PDF'i arkaplanda kopyala
-                    using (Stream assetStream = await FileSystem.OpenAppPackageFileAsync("kuran.pdf"))
-                    {
-                        using (FileStream fileStream = new FileStream(localPdfPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-                        {
-                            await assetStream.CopyToAsync(fileStream, 81920);
-                            await fileStream.FlushAsync();
-                        }
-                    }
-                    
-                    System.Diagnostics.Debug.WriteLine("PDF önbelleğe alındı");
-                });
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"PDF önbellekleme hatası: {ex.Message}");
             }
         }
     }
