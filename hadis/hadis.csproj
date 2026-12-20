@@ -104,6 +104,9 @@
 		<MauiImage Include="Resources\Images\trash.svg" />
 		<MauiImage Include="Resources\Images\plus.svg" />
 		<MauiImage Include="Resources\Images\back.svg" />
+		<MauiImage Include="Resources\Images\back_white.svg" />
+		<MauiImage Include="Resources\Images\plus_white.svg" />
+		<MauiImage Include="Resources\Images\trash_white.svg" />
 		<MauiImage Include="Resources\Images\location_off.svg" />
 
 		<!-- Custom Fonts -->

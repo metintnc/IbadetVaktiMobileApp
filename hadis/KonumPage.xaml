@@ -25,7 +25,7 @@
 
             <Grid ColumnDefinitions="Auto, *, Auto">
                 <ImageButton Grid.Column="0" 
-                             Source="back.svg" 
+                             Source="{AppThemeBinding Light=back.svg, Dark=back_white.svg}" 
                              WidthRequest="24" 
                              HeightRequest="24"
                              Clicked="OnBackClicked"
@@ -41,7 +41,7 @@
                        TextColor="{AppThemeBinding Light=#2C3E50, Dark=White}" />
 
                 <ImageButton Grid.Column="2" 
-                             Source="plus.svg" 
+                             Source="{AppThemeBinding Light=plus.svg, Dark=plus_white.svg}" 
                              WidthRequest="24" 
                              HeightRequest="24"
                              Command="{Binding AddLocationCommand}"
@@ -85,7 +85,7 @@
                             </VerticalStackLayout>
 
                             <ImageButton Grid.Column="1"
-                                         Source="trash.svg"
+                                         Source="{AppThemeBinding Light=trash.svg, Dark=trash_white.svg}"
                                          WidthRequest="24"
                                          HeightRequest="24"
                                          BackgroundColor="Transparent"
