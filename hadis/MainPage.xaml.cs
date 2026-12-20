@@ -269,6 +269,7 @@ namespace hadis
 
                 _detectedUpdateVersion = result.Info.LatestVersion;
                 _isForceUpdate = (result.Status == UpdateStatus.Force);
+                UpdateCheckerService.ForceUpdatePending = _isForceUpdate;
 
                 MainThread.BeginInvokeOnMainThread(async () =>
                 {

@@ -26,6 +26,10 @@ namespace hadis
 
         public void ChangeTab(string targetTab)
         {
+            // Zorunlu güncelleme penceresi yalnızca ana sayfada; başka sekmeye geçilemesin.
+            if (UpdateCheckerService.ForceUpdatePending)
+                targetTab = "Vakitler";
+
             int index = targetTab switch
             {
                 "Vakitler" => 0,
