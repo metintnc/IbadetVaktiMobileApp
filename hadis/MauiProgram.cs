@@ -18,6 +18,13 @@ namespace hadis
             builder
                 .UseMauiApp<App>()
                 .UseMauiMTAdmob()
+#if ANDROID
+                .ConfigureMauiHandlers(handlers =>
+                {
+                    // Sekmeler arası geçişte sayfaları yok edip yeniden kurmayan Shell renderer'ı
+                    handlers.AddHandler(typeof(Shell), typeof(hadis.Platforms.Android.KeepAliveShellRenderer));
+                })
+#endif
                 .ConfigureFonts(fonts =>
                 {
                     fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
