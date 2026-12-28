@@ -103,7 +103,7 @@
               RowDefinitions="Auto,Auto,*,Auto"
               ColumnDefinitions="*"
               RowSpacing="14"
-              Padding="20,18,20,128"
+              Padding="20,18,20,78"
               Margin="0"
               BackgroundColor="Transparent">
 

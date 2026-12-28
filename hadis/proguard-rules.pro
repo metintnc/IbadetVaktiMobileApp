@@ -44,16 +44,8 @@
 }
 
 # ==============================================================================
-# Üçüncü Parti Kütüphaneler (AdMob, Play Core, WorkManager)
+# Üçüncü Parti Kütüphaneler (Play Core, WorkManager)
 # ==============================================================================
-# Google Mobile Ads (AdMob)
--keep public class com.google.android.gms.ads.** {
-    public *;
-}
--keep public class com.google.ads.** {
-    public *;
-}
-
 # Google Play In-App Update
 -keep class com.google.android.play.core.appupdate.** { *; }
 -keep class com.google.android.play.core.install.** { *; }
@@ -67,6 +59,5 @@
 }
 
 # Uyarı ve notları filtrele (R8 derleme hatalarını önlemek için)
--dontwarn com.google.android.gms.ads.**
 -dontwarn androidx.**
 -dontnote androidx.**

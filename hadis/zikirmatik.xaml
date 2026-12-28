@@ -41,7 +41,7 @@
         <!-- Ana İçerik -->
         <Grid x:Name="MainContentGrid"
               RowDefinitions="Auto,*,Auto"
-              Padding="16,20,16,124">
+              Padding="16,20,16,74">
 
             <!-- Üst Bilgi & İlerleme Cam Kartı -->
             <Border Grid.Row="0"

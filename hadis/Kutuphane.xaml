@@ -79,7 +79,7 @@
             <ScrollView Grid.Row="1"
                         VerticalScrollBarVisibility="Never"
                         HorizontalScrollBarVisibility="Never"
-                        Padding="0,0,0,126">
+                        Padding="0,0,0,76">
                 <VerticalStackLayout Spacing="14">
 
                     <!-- Arama & Filtre Çubuğu -->

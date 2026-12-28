@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using hadis.Services;
 using hadis.ViewModels;
 using Plugin.LocalNotification;
-using Plugin.MauiMtAdmob;
 #if MAUI_DEVFLOW
 using Microsoft.Maui.DevFlow.Agent;
 #endif
@@ -17,7 +16,6 @@ namespace hadis
             var builder = MauiApp.CreateBuilder();
             builder
                 .UseMauiApp<App>()
-                .UseMauiMTAdmob()
 #if ANDROID
                 .ConfigureMauiHandlers(handlers =>
                 {

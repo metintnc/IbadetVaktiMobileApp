@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:admob="clr-namespace:Plugin.MauiMtAdmob.Controls;assembly=Plugin.MauiMtAdmob"
              x:Class="hadis.Controls.CustomTabBar"
              x:Name="self"
              HorizontalOptions="FillAndExpand"
@@ -10,14 +9,6 @@
     <VerticalStackLayout HorizontalOptions="FillAndExpand"
                          VerticalOptions="End"
                          Spacing="0">
-
-        <!-- TabBar Üstündeki İnce AdMob Reklam Banner'ı -->
-        <admob:MTAdView x:Name="BannerAd"
-                        AdsId="ca-app-pub-2243927255862713/9333438801"
-                        AdSize="Banner"
-                        HeightRequest="50"
-                        HorizontalOptions="Center"
-                        VerticalOptions="End" />
 
         <!-- Alt Navigasyon Çubuğu (glass-nav) -->
         <Border StrokeShape="RoundRectangle 0"

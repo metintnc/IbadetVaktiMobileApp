@@ -42,7 +42,7 @@
         <ScrollView x:Name="MainContentGrid"
                     VerticalScrollBarVisibility="Never"
                     HorizontalScrollBarVisibility="Never"
-                    Padding="20,24,20,126">
+                    Padding="20,24,20,76">
             <VerticalStackLayout Spacing="16">
 
                 <!-- Üst Başlık ve Konum Özeti Rozeti -->

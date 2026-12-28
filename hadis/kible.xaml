@@ -41,7 +41,7 @@
         <Grid x:Name="MainContentGrid"
               RowDefinitions="Auto,*,Auto"
               RowSpacing="10"
-              Padding="20,24,20,124"
+              Padding="20,24,20,74"
               BackgroundColor="Transparent">
 
             <!-- Üst Başlık ve Doğruluk Rozeti -->
