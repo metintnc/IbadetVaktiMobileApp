@@ -24,7 +24,6 @@ namespace hadis.ViewModels
         private bool _refreshingDay;
         private bool _prefetchDone;
         private bool _disposed;
-        private int? _lastColoredPrayer;
 
         // --- Observable Properties: Geri SayÄ±m ---
         [ObservableProperty]
@@ -865,9 +864,9 @@ namespace hadis.ViewModels
 
                 NamazIsmi = result.DisplayName;
                 KalanSure = result.Index < 0 ? "—" : PrayerTimeHelper.FormatCountdown(result.Remaining);
-                ActivePrayerIndex = result.Index;
-
-                UpdatePrayerTimeColors(result.Index);
+                // Geri sayım sıradaki vakti gösterir; parlayan kart ise şu an içinde bulunulan vakittir
+                // (sıradakinin bir öncekisi). İmsak'tan önce şu anki vakit önceki günün Yatsı'sıdır.
+                ActivePrayerIndex = result.Index < 0 ? -1 : (result.Index + 5) % 6;
 
                 if (allowRefresh && !_loadingPrayerTimes && !_refreshingDay &&
                     (_displayedDate != DateTime.Today || result.Index < 0) && DateTime.Now >= _nextRefreshAttempt)
@@ -906,20 +905,6 @@ namespace hadis.ViewModels
             {
                 _refreshingDay = false;
             }
-        }
-
-        private void UpdatePrayerTimeColors(int activeIndex)
-        {
-            if (_lastColoredPrayer == activeIndex) return;
-            _lastColoredPrayer = activeIndex;
-            int previousIndex = activeIndex > 0 ? activeIndex - 1 : 5;
-
-            ImsakVakitColor = previousIndex == 0 ? Colors.Silver : Colors.White;
-            GunesVakitColor = previousIndex == 1 ? Colors.Silver : Colors.White;
-            OgleVakitColor = previousIndex == 2 ? Colors.Silver : Colors.White;
-            IkindiVakitColor = previousIndex == 3 ? Colors.Silver : Colors.White;
-            AksamVakitColor = previousIndex == 4 ? Colors.Silver : Colors.White;
-            YatsiVakitColor = previousIndex == 5 ? Colors.Silver : Colors.White;
         }
 
         private void UpdateAllPrayerTimes()
@@ -1021,7 +1006,6 @@ namespace hadis.ViewModels
             AksamVakit = "+";
             YatsiVakit = "+";
 
-            _lastColoredPrayer = null;
             ImsakVakitColor = Colors.White;
             GunesVakitColor = Colors.White;
             OgleVakitColor = Colors.White;

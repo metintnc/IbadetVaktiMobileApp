@@ -51,6 +51,7 @@ namespace hadis
             SetChipState(FilterQuranBorder, FilterQuranLabel, _activeFilter == "Quran");
             SetChipState(FilterIlmihalBorder, FilterIlmihalLabel, _activeFilter == "Ilmihal");
             SetChipState(FilterNamazBorder, FilterNamazLabel, _activeFilter == "Namaz");
+            SetChipState(FilterToolsBorder, FilterToolsLabel, _activeFilter == "Tools");
         }
 
         private static void SetChipState(Border border, Label label, bool isActive)
@@ -81,15 +82,26 @@ namespace hadis
                 (string.IsNullOrEmpty(query) ||
                  "namaz hocası adım adım görsel anlatımlı kılavuzu dualar".Contains(query));
 
+            bool showHicriTakvim = (_activeFilter == "All" || _activeFilter == "Tools") &&
+                (string.IsNullOrEmpty(query) ||
+                 "hicri takvim islami takvim dini günler gün kandil tarihleri bayram ramazan diyanet".Contains(query));
+
+            bool showCamiler = (_activeFilter == "All" || _activeFilter == "Tools") &&
+                (string.IsNullOrEmpty(query) ||
+                 "yakındaki camiler cami harita yakınınızdaki konum mescit".Contains(query));
+
             KuranMealFrame.IsVisible = showKuranMeal;
             ArapcaKuranFrame.IsVisible = showArapcaKuran;
             IlmihalFrame.IsVisible = showIlmihal;
             NamazHocasiFrame.IsVisible = showNamazHocasi;
+            HicriTakvimFrame.IsVisible = showHicriTakvim;
+            CamilerFrame.IsVisible = showCamiler;
 
             QuranSection.IsVisible = showKuranMeal || showArapcaKuran;
             GuidesSection.IsVisible = showIlmihal || showNamazHocasi;
+            ToolsSection.IsVisible = showHicriTakvim || showCamiler;
 
-            EmptySearchLabel.IsVisible = !QuranSection.IsVisible && !GuidesSection.IsVisible;
+            EmptySearchLabel.IsVisible = !QuranSection.IsVisible && !GuidesSection.IsVisible && !ToolsSection.IsVisible;
         }
 
         private async void KuranMealButton_Clicked(object sender, TappedEventArgs e)
@@ -146,6 +158,36 @@ namespace hadis
                     await element.TapBounce(0.94, 80);
 
                 await NavigationGuard.PushAsync(Navigation, () => new NamazHocasi());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+
+        private async void HicriTakvimButton_Clicked(object sender, TappedEventArgs e)
+        {
+            try
+            {
+                if (sender is VisualElement element)
+                    await element.TapBounce(0.94, 80);
+
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<HicriTakvim>());
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+
+        private async void YakinCamilerButton_Clicked(object sender, TappedEventArgs e)
+        {
+            try
+            {
+                if (sender is VisualElement element)
+                    await element.TapBounce(0.94, 80);
+
+                await NavigationGuard.PushAsync(Navigation, () => _serviceProvider.GetRequiredService<YakindakiCamiler>());
             }
             catch (Exception ex)
             {

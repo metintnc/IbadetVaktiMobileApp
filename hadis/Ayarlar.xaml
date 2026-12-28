@@ -365,7 +365,7 @@
                                        FontSize="14"
                                        FontAttributes="Bold"
                                        TextColor="White" />
-                                <Label Text="Kur'an, takvim, yakındaki camiler ve widget"
+                                <Label Text="Kur'an-ı Kerim ve ana ekran widget'ı"
                                        FontSize="11"
                                        TextColor="#B3D1FAE5" />
                             </VerticalStackLayout>
@@ -398,92 +398,32 @@
                             </Grid>
                         </Border>
 
-                        <!-- Hicri Takvim -->
-                        <Border x:Name="HicriTakvimFrame"
-                                StrokeShape="RoundRectangle 16"
-                                StrokeThickness="1"
-                                Stroke="#14FFFFFF"
-                                BackgroundColor="#0DFFFFFF"
-                                Padding="12,11">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="HicriTakvimButton_Clicked" />
-                            </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                <Label Grid.Column="0" Text="📅" FontSize="18" VerticalOptions="Center" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
-                                    <Label x:Name="HicriTakvimTitle"
-                                           Text="Hicri Takvim"
-                                           FontSize="13"
-                                           FontAttributes="Bold"
-                                           TextColor="White" />
-                                    <Label x:Name="HicriTakvimSubtitle"
-                                           Text="İslami takvim, dini gün ve kandil tarihleri"
-                                           FontSize="11"
-                                           TextColor="#99FFFFFF" />
-                                </VerticalStackLayout>
-                                <Label Grid.Column="2" Text="›" FontSize="18" FontAttributes="Bold" TextColor="#80FFFFFF" VerticalOptions="Center" />
-                            </Grid>
-                        </Border>
-
-                        <!-- Yakındaki Camiler -->
-                        <Border x:Name="CamilerFrame"
-                                StrokeShape="RoundRectangle 16"
-                                StrokeThickness="1"
-                                Stroke="#14FFFFFF"
-                                BackgroundColor="#0DFFFFFF"
-                                Padding="12,11">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="YakinCamilerButton_Clicked" />
-                            </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                <Label Grid.Column="0" Text="🕌" FontSize="18" VerticalOptions="Center" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
-                                    <Label x:Name="CamilerTitle"
-                                           Text="Yakındaki Camiler"
-                                           FontSize="13"
-                                           FontAttributes="Bold"
-                                           TextColor="White" />
-                                    <Label x:Name="CamilerSubtitle"
-                                           Text="Harita üzerinde yakınınızdaki camileri görün"
-                                           FontSize="11"
-                                           TextColor="#99FFFFFF" />
-                                </VerticalStackLayout>
-                                <Label Grid.Column="2" Text="›" FontSize="18" FontAttributes="Bold" TextColor="#80FFFFFF" VerticalOptions="Center" />
-                            </Grid>
-                        </Border>
-
-                        <!-- Widget Ayarları -->
+                        <!-- Widget Ekle -->
                         <Border x:Name="WidgetFrame"
                                 StrokeShape="RoundRectangle 16"
                                 StrokeThickness="1"
-                                Stroke="#14FFFFFF"
-                                BackgroundColor="#0DFFFFFF"
-                                Padding="12,11"
-                                Opacity="0.8">
+                                Stroke="#6622D3EE"
+                                BackgroundColor="#3306B6D4"
+                                Padding="12,11">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="WidgetButton_Clicked" />
                             </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                                <Label Grid.Column="0" Text="📱" FontSize="18" VerticalOptions="Center" />
-                                <Label Grid.Column="1"
-                                       x:Name="WidgetTitle"
-                                       Text="Widget Ayarları"
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Label x:Name="WidgetIcon" Grid.Column="0" Text="📱" FontSize="18" VerticalOptions="Center" />
+                                <Label x:Name="WidgetTitle"
+                                       Grid.Column="1"
+                                       Text="Widget Ekle"
                                        FontSize="13"
                                        FontAttributes="Bold"
-                                       TextColor="White"
+                                       TextColor="#A5F3FC"
                                        VerticalOptions="Center" />
-                                <Border Grid.Column="2"
-                                        StrokeShape="RoundRectangle 10"
-                                        Stroke="#4DF59E0B"
-                                        BackgroundColor="#33F59E0B"
-                                        Padding="8,2"
-                                        VerticalOptions="Center">
-                                    <Label Text="Yakında"
-                                           FontSize="10"
-                                           FontAttributes="Bold"
-                                           TextColor="#FCD34D" />
-                                </Border>
-                                <Label Grid.Column="3" Text="›" FontSize="18" FontAttributes="Bold" TextColor="#80FFFFFF" VerticalOptions="Center" />
+                                <Label x:Name="WidgetAction"
+                                       Grid.Column="2"
+                                       Text="＋"
+                                       FontSize="20"
+                                       FontAttributes="Bold"
+                                       TextColor="#67E8F9"
+                                       VerticalOptions="Center" />
                             </Grid>
                         </Border>
                     </VerticalStackLayout>

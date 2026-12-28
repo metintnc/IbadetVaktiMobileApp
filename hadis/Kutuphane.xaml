@@ -68,7 +68,7 @@
                             </Label.Shadow>
                         </Label>
                     </HorizontalStackLayout>
-                    <Label Text="Kur'an-ı Kerim, Mealler ve İbadet Rehberleri"
+                    <Label Text="Kur'an-ı Kerim, Rehberler, Takvim ve Camiler"
                            FontSize="12"
                            HorizontalOptions="Center"
                            TextColor="#B3FFFFFF" />
@@ -168,6 +168,21 @@
                                     </Border.GestureRecognizers>
                                     <Label x:Name="FilterNamazLabel"
                                            Text="Namaz Rehberi"
+                                           FontSize="12"
+                                           TextColor="#CCFFFFFF" />
+                                </Border>
+
+                                <Border x:Name="FilterToolsBorder"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="#1AFFFFFF"
+                                        BackgroundColor="#0FFFFFFF"
+                                        Padding="12,6">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Tapped="OnFilterTapped" CommandParameter="Tools" />
+                                    </Border.GestureRecognizers>
+                                    <Label x:Name="FilterToolsLabel"
+                                           Text="Takvim &amp; Camiler"
                                            FontSize="12"
                                            TextColor="#CCFFFFFF" />
                                 </Border>
@@ -463,6 +478,158 @@
                                                    TextColor="#C4B5FD" />
                                         </Border>
                                         <Label Text="Tüm Vakitler"
+                                               FontSize="10"
+                                               TextColor="#66FFFFFF"
+                                               VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                </VerticalStackLayout>
+
+                                <Label Grid.Column="2"
+                                       Text="›"
+                                       FontSize="20"
+                                       FontAttributes="Bold"
+                                       TextColor="#4DFFFFFF"
+                                       VerticalOptions="Center" />
+                            </Grid>
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- BÖLÜM 3: TAKVİM & YAKIN ÇEVRE -->
+                    <VerticalStackLayout x:Name="ToolsSection" Spacing="10" Margin="0,4,0,0">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,0,4,0">
+                            <Label Grid.Column="0" Text="🗓️" FontSize="15" VerticalOptions="Center" />
+                            <Label Grid.Column="1"
+                                   Text="TAKVİM &amp; YAKIN ÇEVRE"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   CharacterSpacing="1"
+                                   TextColor="#A5B4FC"
+                                   Margin="8,0,0,0"
+                                   VerticalOptions="Center" />
+                            <Label Grid.Column="2"
+                                   Text="2 Araç"
+                                   FontSize="11"
+                                   TextColor="#66FFFFFF"
+                                   VerticalOptions="Center" />
+                        </Grid>
+
+                        <!-- Hicri Takvim Card -->
+                        <Border x:Name="HicriTakvimFrame"
+                                StrokeShape="RoundRectangle 20"
+                                StrokeThickness="1"
+                                Stroke="#2EFFFFFF"
+                                BackgroundColor="#16FFFFFF"
+                                Padding="15">
+                            <Border.Shadow>
+                                <Shadow Brush="Black" Offset="0,8" Radius="20" Opacity="0.3" />
+                            </Border.Shadow>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="HicriTakvimButton_Clicked" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="14">
+                                <Border Grid.Column="0"
+                                        StrokeShape="RoundRectangle 16"
+                                        WidthRequest="52"
+                                        HeightRequest="52"
+                                        VerticalOptions="Center"
+                                        StrokeThickness="1"
+                                        Stroke="#4DFCD34D">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#CCF59E0B" Offset="0.0" />
+                                            <GradientStop Color="#E6B45309" Offset="1.0" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <Label Text="📅" FontSize="24" HorizontalOptions="Center" VerticalOptions="Center" />
+                                </Border>
+
+                                <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+                                    <Label Text="Hicri Takvim"
+                                           FontSize="15"
+                                           FontAttributes="Bold"
+                                           TextColor="White" />
+                                    <Label Text="İslami takvim, dini gün ve kandil tarihleri"
+                                           FontSize="11"
+                                           TextColor="#B3FFFFFF"
+                                           LineBreakMode="TailTruncation" />
+                                    <HorizontalStackLayout Spacing="8" Margin="0,3,0,0" VerticalOptions="Center">
+                                        <Border StrokeShape="RoundRectangle 7"
+                                                Padding="8,3"
+                                                StrokeThickness="1"
+                                                Stroke="#40FCD34D"
+                                                BackgroundColor="#26F59E0B">
+                                            <Label Text="Dini Günler &amp; Kandiller"
+                                                   FontSize="10"
+                                                   FontAttributes="Bold"
+                                                   TextColor="#FDE68A" />
+                                        </Border>
+                                        <Label Text="Diyanet Takvimi"
+                                               FontSize="10"
+                                               TextColor="#66FFFFFF"
+                                               VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                </VerticalStackLayout>
+
+                                <Label Grid.Column="2"
+                                       Text="›"
+                                       FontSize="20"
+                                       FontAttributes="Bold"
+                                       TextColor="#4DFFFFFF"
+                                       VerticalOptions="Center" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Yakındaki Camiler Card -->
+                        <Border x:Name="CamilerFrame"
+                                StrokeShape="RoundRectangle 20"
+                                StrokeThickness="1"
+                                Stroke="#2EFFFFFF"
+                                BackgroundColor="#16FFFFFF"
+                                Padding="15">
+                            <Border.Shadow>
+                                <Shadow Brush="Black" Offset="0,8" Radius="20" Opacity="0.3" />
+                            </Border.Shadow>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="YakinCamilerButton_Clicked" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="14">
+                                <Border Grid.Column="0"
+                                        StrokeShape="RoundRectangle 16"
+                                        WidthRequest="52"
+                                        HeightRequest="52"
+                                        VerticalOptions="Center"
+                                        StrokeThickness="1"
+                                        Stroke="#4DA5B4FC">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#CC6366F1" Offset="0.0" />
+                                            <GradientStop Color="#E64338CA" Offset="1.0" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <Label Text="📍" FontSize="24" HorizontalOptions="Center" VerticalOptions="Center" />
+                                </Border>
+
+                                <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+                                    <Label Text="Yakındaki Camiler"
+                                           FontSize="15"
+                                           FontAttributes="Bold"
+                                           TextColor="White" />
+                                    <Label Text="Harita üzerinde yakınınızdaki camileri görün"
+                                           FontSize="11"
+                                           TextColor="#B3FFFFFF"
+                                           LineBreakMode="TailTruncation" />
+                                    <HorizontalStackLayout Spacing="8" Margin="0,3,0,0" VerticalOptions="Center">
+                                        <Border StrokeShape="RoundRectangle 7"
+                                                Padding="8,3"
+                                                StrokeThickness="1"
+                                                Stroke="#40A5B4FC"
+                                                BackgroundColor="#266366F1">
+                                            <Label Text="Harita Üzerinde"
+                                                   FontSize="10"
+                                                   FontAttributes="Bold"
+                                                   TextColor="#C7D2FE" />
+                                        </Border>
+                                        <Label Text="Konumunuza Yakın"
                                                FontSize="10"
                                                TextColor="#66FFFFFF"
                                                VerticalOptions="Center" />
